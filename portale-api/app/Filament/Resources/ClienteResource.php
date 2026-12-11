@@ -59,8 +59,13 @@ class ClienteResource extends Resource
                 Forms\Components\TextInput::make('indirizzo')->columnSpan(2),
                 Forms\Components\TextInput::make('cap')->maxLength(16),
                 Forms\Components\TextInput::make('citta'),
-                Forms\Components\TextInput::make('provincia')->maxLength(4),
-                Forms\Components\TextInput::make('nazione')->default('IT')->maxLength(2),
+                Forms\Components\TextInput::make('provincia')->label('Provincia / stato')->maxLength(60),
+                Forms\Components\Select::make('nazione')->label('Paese')
+                    ->options(fn () => collect(config('paesi.elenco'))->mapWithKeys(fn ($c) => [$c => $c])->all())
+                    ->searchable()->default('IT')->required()
+                    ->helperText('Sigla ISO a 2 lettere (IT, DE, FR…). Fuori dall\'Italia: spedizione da concordare, pagamento con bonifico, IVA come sotto.'),
+                Forms\Components\TextInput::make('nazione_erp')->label('Codice nazione WinMino')->maxLength(6)
+                    ->helperText('Il codice con cui il paese è censito nel gestionale (serve all\'invio del cliente a WinMino).'),
             ]),
             Forms\Components\Section::make('Commerciale')->columns(3)->schema([
                 Forms\Components\Select::make('stato_richiesta')
@@ -70,6 +75,12 @@ class ClienteResource extends Resource
                     ->helperText('Override del listino agente. Vuoto = usa quello dell\'agente.'),
                 Forms\Components\Toggle::make('attivo')->default(true),
                 Forms\Components\Toggle::make('contrassegno_abilitato')->label('Contrassegno abilitato'),
+                Forms\Components\Select::make('lingua')->label('Lingua del cliente')
+                    ->options(['it' => 'Italiano', 'en' => 'English'])->default('it')->required()
+                    ->helperText('Lingua delle email e dei documenti che riceve. La cambia da solo scegliendo la lingua nel portale.'),
+                Forms\Components\TextInput::make('iva_perc')->label('IVA sugli ordini (%)')->numeric()
+                    ->minValue(0)->maxValue(100)->suffix('%')
+                    ->helperText('Vuoto = aliquota standard (Configurazioni Sistema). Per clienti esteri: 22 oppure 0 (reverse charge UE / esportazione).'),
             ]),
             Forms\Components\Section::make('Consenso privacy')->schema([
                 Forms\Components\Placeholder::make('consenso')->label('')->content(fn (?Cliente $record): string => $record?->privacy_accettata_at
@@ -98,6 +109,9 @@ class ClienteResource extends Resource
                 Tables\Columns\TextColumn::make('email')->searchable()->toggleable(),
                 Tables\Columns\TextColumn::make('stato_richiesta')->badge()->label('Stato Richiesta'),
                 Tables\Columns\TextColumn::make('partita_iva')->searchable()->toggleable(),
+                Tables\Columns\TextColumn::make('nazione')->label('Paese')->badge()
+                    ->color(fn ($state) => strtoupper((string) $state) === 'IT' ? 'gray' : 'warning')->sortable()->toggleable(),
+                Tables\Columns\TextColumn::make('iva_perc')->label('IVA')->suffix('%')->placeholder('std')->toggleable(),
                 Tables\Columns\TextColumn::make('tipo_listino')->label('Listino')->badge()->toggleable(),
                 Tables\Columns\IconColumn::make('attivo')->boolean(),
                 Tables\Columns\TextColumn::make('privacy_accettata_at')->label('Consenso privacy')
@@ -114,6 +128,8 @@ class ClienteResource extends Resource
                 Tables\Filters\SelectFilter::make('tipo')->options(ClienteTipo::class),
                 Tables\Filters\SelectFilter::make('agente')->relationship('agente', 'nome')->searchable(),
                 Tables\Filters\TernaryFilter::make('attivo'),
+                Tables\Filters\Filter::make('estero')->label('Fuori dall\'Italia')
+                    ->query(fn (\Illuminate\Database\Eloquent\Builder $q) => $q->whereNotNull('nazione')->where('nazione', '!=', 'IT')),
             ])
             ->headerActions([
                 Tables\Actions\Action::make('esporta_excel')
@@ -127,9 +143,14 @@ class ClienteResource extends Resource
                     ->visible(fn (Cliente $r) => $r->stato_richiesta === RichiestaStato::InAttesa)
                     ->requiresConfirmation()
                     ->modalDescription('Il cliente potrà accedere al portale con l\'email e la password scelte in fase di registrazione.')
-                    ->action(function (Cliente $r) {
+                    ->form(fn ($record) => static::campoIvaEstero($record))
+                    ->action(function (Cliente $r, array $data) {
                         // l'email di conferma parte da sola (vedi Cliente::booted) quando il cliente può accedere
-                        $r->update(['stato_richiesta' => RichiestaStato::Approvato, 'attivo' => true]);
+                        $r->update([
+                            'stato_richiesta' => RichiestaStato::Approvato,
+                            'attivo' => true,
+                            ...(isset($data['iva_perc']) ? ['iva_perc' => (float) $data['iva_perc']] : []),
+                        ]);
 
                         if (! filled($r->password)) {
                             // registrato dall'agente o importato da ERP: nessuna password scelta dal cliente
@@ -156,9 +177,10 @@ class ClienteResource extends Resource
                     ->icon('heroicon-o-key')->color('gray')
                     ->modalHeading('Imposta la password di accesso al portale')
                     ->modalDescription('Per clienti già in anagrafica (ERP) o registrati da un agente. Il cliente verrà approvato e attivato; comunicagli tu email e password.')
-                    ->form([
+                    ->form(fn ($record) => [
                         Forms\Components\TextInput::make('password')->label('Nuova password')
                             ->password()->revealable()->required()->minLength(8),
+                        ...static::campoIvaEstero($record),
                     ])
                     ->action(function (Cliente $r, array $data) {
                         if (! filled($r->email)) {
@@ -172,6 +194,7 @@ class ClienteResource extends Resource
                             'password' => $data['password'],
                             'stato_richiesta' => RichiestaStato::Approvato,
                             'attivo' => true,
+                            ...(isset($data['iva_perc']) ? ['iva_perc' => (float) $data['iva_perc']] : []),
                         ]);
                         $r->tokens()->delete(); // chiude le sessioni aperte con la vecchia password
                         Notification::make()->success()->title('Accesso impostato')
@@ -183,6 +206,28 @@ class ClienteResource extends Resource
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([Tables\Actions\DeleteBulkAction::make()]),
             ]);
+    }
+
+    /**
+     * Cliente con sede fuori dall'Italia: prima di abilitarlo si sceglie l'IVA dei suoi ordini sul portale
+     * (spedizione da concordare e pagamento con bonifico sono automatici). Per i clienti italiani nessun campo.
+     *
+     * @return array<int, Forms\Components\Component>
+     */
+    protected static function campoIvaEstero(?Cliente $r): array
+    {
+        if (! $r?->isEstero()) {
+            return [];
+        }
+
+        return [
+            Forms\Components\Select::make('iva_perc')
+                ->label('IVA da applicare ai suoi ordini sul portale')
+                ->options(['22' => '22% (aliquota ordinaria)', '0' => '0% (reverse charge UE / esportazione)'])
+                ->default($r->iva_perc !== null ? (string) (int) $r->iva_perc : null)
+                ->required()
+                ->helperText('Cliente con sede in '.strtoupper((string) $r->nazione).'. La fattura la emette il gestionale: qui decidi solo cosa vede nei totali. Se la partita IVA UE non è valida, di norma si applica il 22%.'),
+        ];
     }
 
     protected static function exportCsv(): \Symfony\Component\HttpFoundation\StreamedResponse

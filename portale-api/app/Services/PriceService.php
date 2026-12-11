@@ -37,10 +37,12 @@ class PriceService
      *    sul totale merce dell'ordine (imponibile prima di spedizione e IVA), arrotondata per eccesso all'euro e mai
      *    inferiore alla spesa fissa. Default 10 € fino a 300 €, da 300 € 3% (minimo 10 €).
      *  - PROGRAMMATO: nessuna spesa a carrello (0): la calcola il commerciale quando evade l'ordine.
+     *  - CLIENTE ESTERO (sede fuori dall'Italia): come il programmato, spedizione da concordare (0 a carrello).
      */
-    public function shippingFor(float $subtotale, bool $programmato): float
+    public function shippingFor(float $subtotale, bool $programmato, bool $estero = false): float
     {
-        if ($programmato) {
+        // programmato e clienti fuori dall'Italia: la spedizione la concorda il commerciale (le regole sotto valgono per l'Italia)
+        if ($programmato || $estero) {
             return 0.0;
         }
 
@@ -66,9 +68,10 @@ class PriceService
      * Calcola i totali di un ordine.
      *
      * @param  array<int,array{prezzo_unitario:float,quantita:int}>  $righe
+     * @param  float|null  $ivaPerc  aliquota del cliente (es. 0 per reverse charge); null = aliquota standard
      * @return array{subtotale:float,spese_spedizione:float,iva_perc:float,iva_importo:float,totale:float,totale_pezzi:int}
      */
-    public function totals(array $righe, ?float $speseSpedizione = null): array
+    public function totals(array $righe, ?float $speseSpedizione = null, ?float $ivaPerc = null): array
     {
         $subtotale = 0.0;
         $pezzi = 0;
@@ -80,7 +83,7 @@ class PriceService
 
         $subtotale = round($subtotale, 2);
         $spedizione = round($speseSpedizione ?? $this->shippingCost(), 2);
-        $ivaPerc = $this->vatRate();
+        $ivaPerc ??= $this->vatRate();
         $imponibile = $subtotale + $spedizione;
         $iva = round($imponibile * $ivaPerc / 100, 2);
 

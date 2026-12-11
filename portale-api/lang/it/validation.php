@@ -1,0 +1,75 @@
+<?php
+
+/*
+| Messaggi di validazione in italiano (il framework fornisce solo l'inglese). I nomi dei campi come li legge
+| il cliente sono in "attributes" (e in lang/en/validation.php per l'inglese).
+*/
+
+return [
+    'accepted' => 'Devi accettare il campo :attribute.',
+    'array' => 'Il campo :attribute deve essere un elenco.',
+    'boolean' => 'Il campo :attribute deve essere vero o falso.',
+    'confirmed' => 'La conferma di :attribute non coincide.',
+    'date' => 'Il campo :attribute non è una data valida.',
+    'email' => 'Il campo :attribute deve essere un indirizzo email valido.',
+    'exists' => 'Il valore selezionato per :attribute non è valido.',
+    'file' => 'Il campo :attribute deve essere un file.',
+    'in' => 'Il valore selezionato per :attribute non è valido.',
+    'integer' => 'Il campo :attribute deve essere un numero intero.',
+    'max' => [
+        'array' => 'Il campo :attribute non può avere più di :max elementi.',
+        'file' => 'Il file :attribute non può superare :max kilobyte.',
+        'numeric' => 'Il campo :attribute non può essere superiore a :max.',
+        'string' => 'Il campo :attribute non può superare :max caratteri.',
+    ],
+    'mimes' => 'Il campo :attribute deve essere un file di tipo: :values.',
+    'min' => [
+        'array' => 'Il campo :attribute deve avere almeno :min elementi.',
+        'file' => 'Il file :attribute deve essere di almeno :min kilobyte.',
+        'numeric' => 'Il campo :attribute deve essere almeno :min.',
+        'string' => 'Il campo :attribute deve contenere almeno :min caratteri.',
+    ],
+    'numeric' => 'Il campo :attribute deve essere un numero.',
+    'regex' => 'Il formato del campo :attribute non è valido.',
+    'required' => 'Il campo :attribute è obbligatorio.',
+    'required_if' => 'Il campo :attribute è obbligatorio quando :other è :value.',
+    'required_without' => 'Il campo :attribute è obbligatorio quando :values non è presente.',
+    'size' => [
+        'array' => 'Il campo :attribute deve contenere :size elementi.',
+        'file' => 'Il file :attribute deve essere di :size kilobyte.',
+        'numeric' => 'Il campo :attribute deve essere :size.',
+        'string' => 'Il campo :attribute deve contenere :size caratteri.',
+    ],
+    'string' => 'Il campo :attribute deve essere un testo.',
+    'unique' => 'Il valore del campo :attribute è già in uso.',
+    'uploaded' => 'Caricamento di :attribute non riuscito.',
+    'uuid' => 'Il campo :attribute deve essere un UUID valido.',
+
+    'attributes' => [
+        'ragione_sociale' => 'ragione sociale',
+        'partita_iva' => 'partita IVA',
+        'codice_fiscale' => 'codice fiscale',
+        'codice_sdi' => 'codice SDI',
+        'pec' => 'PEC',
+        'email' => 'email',
+        'password' => 'password',
+        'telefono' => 'telefono',
+        'indirizzo' => 'indirizzo',
+        'cap' => 'CAP',
+        'citta' => 'città',
+        'provincia' => 'provincia',
+        'nazione' => 'paese',
+        'lingua' => 'lingua',
+        'agente_codice' => 'codice agente',
+        'documenti' => 'documenti',
+        'documenti.*' => 'documento',
+        'accetto_privacy' => 'informativa privacy',
+        'accetto_comunicazioni' => 'comunicazioni commerciali',
+        'metodo_pagamento' => 'metodo di pagamento',
+        'note_agente' => 'note',
+        'indirizzo_spedizione' => 'indirizzo di spedizione',
+        'righe' => 'righe',
+        'righe.*.quantita' => 'quantità',
+        'cliente_id' => 'cliente',
+    ],
+];

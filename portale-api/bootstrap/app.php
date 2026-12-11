@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->api(prepend: [
             \Illuminate\Http\Middleware\HandleCors::class,
+            \App\Http\Middleware\ImpostaLingua::class,   // lingua delle risposte: header X-Locale (it | en)
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

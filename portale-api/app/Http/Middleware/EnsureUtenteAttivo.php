@@ -22,7 +22,8 @@ class EnsureUtenteAttivo
             || ($user instanceof Cliente && $user->puoAccedere());
 
         if (! $ok) {
-            return response()->json(['message' => 'Account non attivo.'], 403);
+            // `code`: la SPA riconosce l'account disattivato da questo, qualunque sia la lingua del messaggio
+            return response()->json(['message' => __('Account non attivo.'), 'code' => 'account_inactive'], 403);
         }
 
         return $next($request);

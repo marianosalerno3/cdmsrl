@@ -8,6 +8,7 @@ use App\Models\Cliente;
 use App\Models\Stagione;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class AgentController extends Controller
 {
@@ -58,7 +59,11 @@ class AgentController extends Controller
             'partita_iva' => $c->partita_iva,
             'listino' => $c->listinoEffettivo()->value,
             'contrassegno_abilitato' => $c->contrassegno_abilitato,
-            'indirizzo' => trim("{$c->indirizzo}, {$c->cap} {$c->citta} ({$c->provincia})", ', '),
+            'indirizzo' => $c->indirizzoCompleto(),
+            // cliente fuori dall'Italia: spedizione da concordare, niente carta a carrello, IVA decisa dal backoffice
+            'nazione' => strtoupper((string) ($c->nazione ?: 'IT')),
+            'estero' => $c->isEstero(),
+            'iva_perc' => $c->iva_perc,   // null = aliquota standard
         ];
     }
 
@@ -84,18 +89,20 @@ class AgentController extends Controller
             'indirizzo' => ['nullable', 'string', 'max:255'],
             'cap' => ['nullable', 'string', 'max:16'],
             'citta' => ['nullable', 'string', 'max:120'],
-            'provincia' => ['nullable', 'string', 'max:4'],
+            'provincia' => ['nullable', 'string', 'max:60'],
+            'nazione' => ['nullable', 'string', Rule::in(config('paesi.elenco'))],
         ]);
 
         $cliente = $request->user()->clienti()->create([
             ...$data,
+            'nazione' => strtoupper($data['nazione'] ?? 'IT') ?: 'IT',
             'tipo' => 'b2b',
             'stato_richiesta' => RichiestaStato::InAttesa,
             'attivo' => false,
         ]);
 
         return response()->json([
-            'message' => 'Richiesta cliente inviata con successo!',
+            'message' => __('Richiesta cliente inviata con successo!'),
             'data' => ['id' => $cliente->id],
         ], 201);
     }

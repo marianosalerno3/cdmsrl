@@ -4,6 +4,7 @@ import { api, errorMessage } from '@/lib/api'
 import { useConfig } from '@/stores/config'
 import { useCustomer } from '@/stores/customer'
 import { useAuth } from '@/stores/auth'
+import { tCategory, tSeason, tPackage } from '@/i18n/dict'
 import ProductCard from '@/components/ProductCard.vue'
 import CustomerSelect from '@/components/CustomerSelect.vue'
 import Spinner from '@/components/Spinner.vue'
@@ -109,62 +110,68 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-5">
-    <h1 class="text-2xl font-bold tracking-tight">Catalogo</h1>
+    <h1 class="text-2xl font-bold tracking-tight">{{ $t('catalog.title') }}</h1>
 
     <div class="card space-y-4 p-4">
       <CustomerSelect />
 
       <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        <input v-model="search" class="field" placeholder="Cerca per nome o codice…" />
+        <input v-model="search" class="field" :placeholder="$t('catalog.search')" />
         <select v-model="line" class="field">
-          <option value="">Tutte le linee</option>
+          <option value="">{{ $t('catalog.allLines') }}</option>
           <option v-for="l in filters.lines" :key="l" :value="l">{{ l }}</option>
         </select>
         <select v-model="category" class="field">
-          <option value="">Tutte le categorie</option>
-          <option v-for="c in filters.categories" :key="c" :value="c">{{ c }}</option>
+          <option value="">{{ $t('catalog.allCategories') }}</option>
+          <option v-for="c in filters.categories" :key="c" :value="c">{{ tCategory(c) }}</option>
         </select>
         <select v-model="season" class="field">
-          <option value="">Tutte le stagioni</option>
-          <option v-for="s in filters.seasons" :key="s" :value="s">{{ s }}</option>
+          <option value="">{{ $t('catalog.allSeasons') }}</option>
+          <option v-for="s in filters.seasons" :key="s" :value="s">{{ tSeason(s) }}</option>
         </select>
         <!-- pacchetti creati da CDM: compaiono solo se ce n'è almeno uno con prodotti pubblicati -->
         <template v-if="filters.packages.length">
           <select v-model="pack" class="field" :disabled="!linePackages.length">
             <option value="">
-              {{ !line ? 'Pacchetti: scegli prima la linea' : linePackages.length ? 'Tutti i pacchetti' : 'Nessun pacchetto per questa linea' }}
+              {{
+                !line
+                  ? $t('catalog.packagesPickLine')
+                  : linePackages.length
+                    ? $t('catalog.allPackages')
+                    : $t('catalog.noPackagesForLine')
+              }}
             </option>
-            <option v-for="p in linePackages" :key="p" :value="p">{{ p }}</option>
+            <option v-for="p in linePackages" :key="p" :value="p">{{ tPackage(p) }}</option>
           </select>
           <select v-model="sort" class="field">
-            <option value="">Ordina per codice</option>
-            <option value="pacchetto">Ordina per pacchetto</option>
+            <option value="">{{ $t('catalog.sortCode') }}</option>
+            <option value="pacchetto">{{ $t('catalog.sortPackage') }}</option>
           </select>
         </template>
       </div>
     </div>
 
-    <Spinner v-if="!selected && isCliente" label="Carico il catalogo…" />
+    <Spinner v-if="!selected && isCliente" :label="$t('catalog.loadingCatalog')" />
     <EmptyState
       v-else-if="!selected"
-      title="Seleziona un cliente"
-      subtitle="Scegli il cliente per vedere il catalogo con i prezzi del suo listino."
+      :title="$t('catalog.pickCustomer')"
+      :subtitle="$t('catalog.pickCustomerHint')"
     />
 
     <template v-else>
-      <Spinner v-if="loading" label="Carico i prodotti…" />
+      <Spinner v-if="loading" :label="$t('catalog.loadingProducts')" />
       <p v-else-if="error" class="text-sm text-red-600">{{ error }}</p>
-      <EmptyState v-else-if="!products.length" title="Nessun prodotto trovato" />
+      <EmptyState v-else-if="!products.length" :title="$t('catalog.noProducts')" />
 
       <div v-else class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         <ProductCard v-for="p in products" :key="p.id" :product="p" />
       </div>
 
       <div v-if="meta.last_page > 1" class="flex items-center justify-center gap-2 pt-2">
-        <button class="btn-ghost" :disabled="page <= 1" @click="goPage(page - 1)">Precedente</button>
+        <button class="btn-ghost" :disabled="page <= 1" @click="goPage(page - 1)">{{ $t('catalog.prev') }}</button>
         <span class="text-sm text-zinc-500">{{ page }} / {{ meta.last_page }}</span>
         <button class="btn-ghost" :disabled="page >= meta.last_page" @click="goPage(page + 1)">
-          Successivo
+          {{ $t('catalog.next') }}
         </button>
       </div>
     </template>

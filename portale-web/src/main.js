@@ -3,6 +3,7 @@ import router from '@/router'
 import { setUnauthorizedHandler } from '@/lib/api'
 import { useAuth } from '@/stores/auth'
 import App from '@/App.vue'
+import { i18n } from '@/i18n'
 // font servito dal nostro server (non da Google: niente indirizzo IP dei visitatori inviato a terzi)
 import '@fontsource/outfit/latin-300.css'
 import '@fontsource/outfit/latin-400.css'
@@ -20,4 +21,4 @@ setUnauthorizedHandler(() => {
   }
 })
 
-createApp(App).use(router).mount('#app')
+createApp(App).use(router).use(i18n).mount('#app')

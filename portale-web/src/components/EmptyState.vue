@@ -1,6 +1,6 @@
 <script setup>
 defineProps({
-  title: { type: String, default: 'Nessun elemento' },
+  title: { type: String, default: '' },
   subtitle: { type: String, default: '' },
 })
 </script>

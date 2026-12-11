@@ -39,12 +39,12 @@ class OrderController extends Controller
             abort_if(
                 $request->validated('metodo_pagamento') === PaymentMethod::Contrassegno->value && ! $cliente->contrassegno_abilitato,
                 422,
-                'Il pagamento in contrassegno non è abilitato per il tuo account.',
+                __('Il pagamento in contrassegno non è abilitato per il tuo account.'),
             );
         } else {
             $agente = $utente;
             $cliente = Cliente::findOrFail($request->validated('cliente_id'));
-            abort_unless($cliente->agente_id === $agente->id, 403, 'Cliente non nel portafoglio agente.');
+            abort_unless($cliente->agente_id === $agente->id, 403, __('Cliente non nel portafoglio agente.'));
         }
 
         $listino = $cliente->listinoEffettivo();
@@ -86,10 +86,13 @@ class OrderController extends Controller
                     continue;
                 }
                 $programmato = $tipo === 'programmato';
-                // il programmato non si paga online (totale e spedizione si definiscono poi col commerciale): bonifico
-                $metodo = $programmato && $metodoScelto === PaymentMethod::Stripe ? PaymentMethod::Bonifico : $metodoScelto;
-                $spedizione = $this->prices->shippingFor(round(collect($righe)->sum('totale_riga'), 2), $programmato);
-                $totali = $this->prices->totals($righe, $spedizione);
+                $estero = $cliente->isEstero();
+                // il programmato e i clienti fuori dall'Italia non pagano con la carta a carrello (totale e spedizione si
+                // definiscono poi col commerciale): bonifico
+                $metodo = ($programmato || $estero) && $metodoScelto === PaymentMethod::Stripe ? PaymentMethod::Bonifico : $metodoScelto;
+                $spedizione = $this->prices->shippingFor(round(collect($righe)->sum('totale_riga'), 2), $programmato, $estero);
+                // IVA del cliente (es. 0% reverse charge, impostata dal backoffice all'approvazione); vuota = aliquota standard
+                $totali = $this->prices->totals($righe, $spedizione, $cliente->iva_perc);
 
                 $ordine = OrdineB2B::create([
                     'agente_id' => $agente?->id,
@@ -98,8 +101,7 @@ class OrderController extends Controller
                     'cliente_nome' => $cliente->denominazione,
                     'cliente_email' => $cliente->email,
                     'cliente_telefono' => $cliente->telefono,
-                    'indirizzo_spedizione' => $request->validated('indirizzo_spedizione')
-                        ?: trim("{$cliente->indirizzo}, {$cliente->cap} {$cliente->citta} ({$cliente->provincia})", ', '),
+                    'indirizzo_spedizione' => $request->validated('indirizzo_spedizione') ?: $cliente->indirizzoCompleto(),
                     'stato' => OrderStatus::Ricevuto,
                     'metodo_pagamento' => $metodo,
                     'listino_applicato' => $listino,
@@ -136,7 +138,7 @@ class OrderController extends Controller
         $ordini = $ordini->map(fn ($o) => $o->fresh('righe'));
 
         return response()->json([
-            'message' => $ordini->count() > 1 ? 'Ordini inviati con successo!' : 'Ordine inviato con successo!',
+            'message' => $ordini->count() > 1 ? __('Ordini inviati con successo!') : __('Ordine inviato con successo!'),
             'data' => $this->serialize($ordini->first()),
             'orders' => $ordini->map(fn ($o) => $this->serialize($o))->values(),
         ], 201);
@@ -152,7 +154,7 @@ class OrderController extends Controller
     public function update(Request $request, OrdineB2B $ordine): JsonResponse
     {
         $this->authorizeOrder($request, $ordine);
-        abort_if($ordine->isPagato(), 422, 'Ordine già pagato, non modificabile.');
+        abort_if($ordine->isPagato(), 422, __('Ordine già pagato, non modificabile.'));
 
         $data = $request->validate([
             'note_agente' => ['nullable', 'string', 'max:2000'],
@@ -167,7 +169,7 @@ class OrderController extends Controller
     public function destroy(Request $request, OrdineB2B $ordine): JsonResponse
     {
         $this->authorizeOrder($request, $ordine);
-        abort_if($ordine->isPagato(), 422, 'Ordine già pagato, non annullabile.');
+        abort_if($ordine->isPagato(), 422, __('Ordine già pagato, non annullabile.'));
 
         DB::transaction(function () use ($ordine) {
             foreach ($ordine->righe as $riga) {
@@ -177,7 +179,7 @@ class OrderController extends Controller
             $ordine->delete();
         });
 
-        return response()->json(['message' => 'Ordine annullato.']);
+        return response()->json(['message' => __('Ordine annullato.')]);
     }
 
     /** GET /api/orders/{ordine}/pdf/v2 */
@@ -195,7 +197,7 @@ class OrderController extends Controller
     public function checkoutSession(Request $request, OrdineB2B $ordine): JsonResponse
     {
         $this->authorizeOrder($request, $ordine);
-        abort_unless($ordine->metodo_pagamento === PaymentMethod::Stripe, 422, 'Metodo di pagamento non Stripe.');
+        abort_unless($ordine->metodo_pagamento === PaymentMethod::Stripe, 422, __('Metodo di pagamento non Stripe.'));
 
         $session = $this->stripe->createCheckoutSession($ordine);
         $ordine->update(['stripe_session_id' => $session->id]);

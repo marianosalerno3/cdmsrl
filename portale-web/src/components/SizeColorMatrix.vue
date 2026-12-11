@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, computed } from 'vue'
 import { money } from '@/lib/format'
+import { tColor } from '@/i18n/dict'
 
 const props = defineProps({
   product: { type: Object, required: true },
@@ -82,16 +83,16 @@ function aggiungi() {
       <table class="w-full min-w-[520px] text-sm">
         <thead>
           <tr class="border-b border-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-400">
-            <th class="p-3">Colore \ Taglia</th>
+            <th class="p-3">{{ $t('product.colorSize') }}</th>
             <th v-for="t in taglie" :key="t" class="p-3 text-center">{{ t }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="c in colori" :key="c" class="border-b border-zinc-50 last:border-0">
-            <td class="p-3 font-medium">{{ c }}</td>
+            <td class="p-3 font-medium">{{ tColor(c) }}</td>
             <td v-for="t in taglie" :key="t" class="p-2 text-center">
               <template v-if="variantOf(c, t)">
-                <span v-if="maxFor(variantOf(c, t)) <= 0" class="text-xs text-zinc-400">Esaurito</span>
+                <span v-if="maxFor(variantOf(c, t)) <= 0" class="text-xs text-zinc-400">{{ $t('product.soldOut') }}</span>
                 <input
                   v-else
                   type="number"
@@ -114,10 +115,10 @@ function aggiungi() {
 
     <div class="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 p-3">
       <p class="text-sm text-zinc-500">
-        {{ totalePezzi }} pz · <span class="font-semibold text-ink">{{ money(totaleImporto) }}</span>
+        {{ totalePezzi }} {{ $t('product.pieces') }} · <span class="font-semibold text-ink">{{ money(totaleImporto) }}</span>
       </p>
       <button class="btn-primary" :disabled="!selezione.length" @click="aggiungi">
-        Aggiungi al carrello
+        {{ $t('product.addToCart') }}
       </button>
     </div>
   </div>

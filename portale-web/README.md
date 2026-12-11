@@ -66,3 +66,12 @@ src/
   `GET /api/app-config`.
 - L'immagine di presentazione della dashboard è `public/images/dashboard-hero.jpg`
   (foto del lookbook, già ridotta a 1600 px): per cambiarla basta sostituire il file.
+- **Lingue (italiano e inglese)**: i testi stanno in `src/i18n/it.js` e `src/i18n/en.js` (stesse chiavi; nei testi non
+  usare i caratteri `@` e `|`, che per vue-i18n hanno un significato speciale). Si usano con `$t('sezione.chiave')`.
+  La lingua si sceglie con il selettore IT/EN, si salva nel browser (e, per i clienti, sul profilo) e viaggia verso
+  l'API nell'header `X-Locale`. I dati che arrivano dal gestionale in italiano (categorie, colori, pacchetti) si
+  traducono in `src/i18n/dict.js`; se una voce non c'è si vede il testo originale. Nomi e descrizioni dei prodotti non
+  si traducono (vengono dall'ERP). I testi lunghi (privacy, condizioni) hanno un blocco per lingua dentro la vista.
+- **Clienti di altri paesi**: in registrazione si sceglie il paese (elenco da `GET /api/countries`); per l'Italia restano
+  PEC/SDI e provincia, per gli altri no. Un cliente estero ha IVA propria (`iva_perc`, decisa dal backoffice),
+  spedizione "da concordare" e solo bonifico: l'elenco clienti dell'API espone `estero` e `iva_perc` e il carrello li usa.

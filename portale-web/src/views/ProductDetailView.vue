@@ -5,6 +5,7 @@ import { api, errorMessage } from '@/lib/api'
 import { useCustomer } from '@/stores/customer'
 import { useAuth } from '@/stores/auth'
 import { useCart } from '@/stores/cart'
+import { tCategory, tSeason } from '@/i18n/dict'
 import Spinner from '@/components/Spinner.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SizeColorMatrix from '@/components/SizeColorMatrix.vue'
@@ -54,7 +55,7 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-5">
-    <RouterLink to="/catalog" class="btn-link">← Torna al catalogo</RouterLink>
+    <RouterLink to="/catalog" class="btn-link">{{ $t('product.back') }}</RouterLink>
 
     <Spinner v-if="loading" />
     <p v-else-if="error" class="text-sm text-red-600">{{ error }}</p>
@@ -70,7 +71,7 @@ onMounted(async () => {
               class="size-full object-cover"
             />
             <div v-else class="grid size-full place-items-center text-sm text-zinc-400">
-              nessuna immagine
+              {{ $t('common.noImage') }}
             </div>
           </div>
           <div v-if="images.length > 1" class="flex gap-2">
@@ -88,32 +89,32 @@ onMounted(async () => {
 
         <div class="space-y-3">
           <div class="text-xs uppercase tracking-wide text-zinc-400">
-            {{ product.codice }} · {{ product.categoria }} · {{ product.stagione }}
+            {{ product.codice }} · {{ tCategory(product.categoria) }} · {{ tSeason(product.stagione) }}
           </div>
           <h1 class="text-2xl font-bold tracking-tight">{{ product.nome }}</h1>
           <p v-if="product.descrizione" class="text-sm text-zinc-600">{{ product.descrizione }}</p>
           <dl class="grid grid-cols-2 gap-2 text-sm">
             <div v-if="product.composizione">
-              <dt class="text-zinc-400">Composizione</dt>
+              <dt class="text-zinc-400">{{ $t('product.composition') }}</dt>
               <dd>{{ product.composizione }}</dd>
             </div>
             <div v-if="product.tessuto">
-              <dt class="text-zinc-400">Tessuto</dt>
+              <dt class="text-zinc-400">{{ $t('product.fabric') }}</dt>
               <dd>{{ product.tessuto }}</dd>
             </div>
           </dl>
 
           <EmptyState
             v-if="!selected"
-            title="Seleziona un cliente"
-            subtitle="Serve un cliente per vedere prezzi e comporre l'ordine."
+            :title="$t('product.needCustomer')"
+            :subtitle="$t('product.needCustomerHint')"
             class="mt-4"
           />
         </div>
       </div>
 
       <div v-if="selected">
-        <h2 class="mb-2 text-lg font-bold">Dettagli taglie / colori</h2>
+        <h2 class="mb-2 text-lg font-bold">{{ $t('product.details') }}</h2>
         <SizeColorMatrix :product="product" :variants="product.varianti" @add="onAdd" />
       </div>
     </template>

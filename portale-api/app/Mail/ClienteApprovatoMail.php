@@ -19,7 +19,7 @@ class ClienteApprovatoMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Il tuo accesso al portale B2B è attivo');
+        return new Envelope(subject: __('Il tuo accesso al portale B2B è attivo'));
     }
 
     public function content(): Content

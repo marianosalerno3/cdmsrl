@@ -1,6 +1,6 @@
 @php /** @var \App\Models\OrdineB2B $ordine */ @endphp
 <!doctype html>
-<html lang="it">
+<html lang="{{ app()->getLocale() }}">
 <head>
 <meta charset="utf-8">
 <style>
@@ -21,34 +21,34 @@
     <table class="row"><tr>
         <td style="border:0;">
             <h1>{{ config('app.name') }}</h1>
-            <div class="muted">Conferma d'ordine</div>
+            <div class="muted">{{ __('Conferma d\'ordine') }}</div>
         </td>
         <td style="border:0; text-align:right;">
             <strong>{{ $ordine->numero }}</strong><br>
-            <span class="muted">{{ $ordine->data_ordine?->format('d/m/Y') }}</span>
+            <span class="muted">{{ \App\Support\Formato::data($ordine->data_ordine) }}</span>
         </td>
     </tr></table>
 
     <table class="row" style="margin-top:10px;"><tr>
         <td style="border:0; width:50%; vertical-align:top;">
-            <strong>Cliente</strong><br>
+            <strong>{{ __('Cliente') }}</strong><br>
             {{ $ordine->cliente_nome }}<br>
             {{ $ordine->cliente_email }}<br>
             {{ $ordine->cliente_telefono }}
         </td>
         <td style="border:0; width:50%; vertical-align:top;">
-            <strong>Spedizione</strong><br>
+            <strong>{{ __('Spedizione') }}</strong><br>
             {{ $ordine->indirizzo_spedizione }}<br>
-            <span class="muted">Agente:</span> {{ $ordine->agente?->nome }}<br>
-            <span class="muted">Pagamento:</span> {{ $ordine->metodo_pagamento?->getLabel() }}
+            <span class="muted">{{ __('Agente:') }}</span> {{ $ordine->agente?->nome }}<br>
+            <span class="muted">{{ __('Pagamento:') }}</span> {{ __($ordine->metodo_pagamento?->getLabel() ?? '') }}
         </td>
     </tr></table>
 
     <table>
         <thead>
         <tr>
-            <th>Codice</th><th>Prodotto</th><th>Taglia</th><th>Colore</th>
-            <th class="num">Q.tà</th><th class="num">Prezzo</th><th class="num">Totale</th>
+            <th>{{ __('Codice') }}</th><th>{{ __('Prodotto') }}</th><th>{{ __('Taglia') }}</th><th>{{ __('Colore') }}</th>
+            <th class="num">{{ __('Q.tà') }}</th><th class="num">{{ __('Prezzo') }}</th><th class="num">{{ __('Totale') }}</th>
         </tr>
         </thead>
         <tbody>
@@ -59,23 +59,23 @@
                 <td>{{ $r->taglia }}</td>
                 <td>{{ $r->colore }}</td>
                 <td class="num">{{ $r->quantita }}</td>
-                <td class="num">€ {{ number_format($r->prezzo_unitario, 2, ',', '.') }}</td>
-                <td class="num">€ {{ number_format($r->totale_riga, 2, ',', '.') }}</td>
+                <td class="num">{{ \App\Support\Formato::eur($r->prezzo_unitario) }}</td>
+                <td class="num">{{ \App\Support\Formato::eur($r->totale_riga) }}</td>
             </tr>
         @endforeach
         </tbody>
     </table>
 
     <table class="totali">
-        <tr><td>Subtotale</td><td class="num">€ {{ number_format($ordine->subtotale, 2, ',', '.') }}</td></tr>
-        <tr><td>Spese spedizione</td><td class="num">@if($ordine->programmato) da definire @else € {{ number_format($ordine->spese_spedizione, 2, ',', '.') }} @endif</td></tr>
-        <tr><td>IVA ({{ number_format($ordine->iva_perc, 0) }}%)</td><td class="num">€ {{ number_format($ordine->iva_importo, 2, ',', '.') }}</td></tr>
-        <tr class="grand"><td>Totale ordine</td><td class="num">€ {{ number_format($ordine->totale, 2, ',', '.') }}</td></tr>
+        <tr><td>{{ __('Subtotale') }}</td><td class="num">{{ \App\Support\Formato::eur($ordine->subtotale) }}</td></tr>
+        <tr><td>{{ __('Spese spedizione') }}</td><td class="num">@if($ordine->programmato || $ordine->cliente?->isEstero()) {{ __('da definire') }} @else {{ \App\Support\Formato::eur($ordine->spese_spedizione) }} @endif</td></tr>
+        <tr><td>{{ __('IVA') }} ({{ number_format($ordine->iva_perc, 0) }}%)</td><td class="num">{{ \App\Support\Formato::eur($ordine->iva_importo) }}</td></tr>
+        <tr class="grand"><td>{{ __('Totale ordine') }}</td><td class="num">{{ \App\Support\Formato::eur($ordine->totale) }}</td></tr>
     </table>
 
     <div style="clear:both;"></div>
     @if ($ordine->note_agente)
-        <p style="margin-top:24px;"><strong>Note:</strong> {{ $ordine->note_agente }}</p>
+        <p style="margin-top:24px;"><strong>{{ __('Note:') }}</strong> {{ $ordine->note_agente }}</p>
     @endif
 </body>
 </html>

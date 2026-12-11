@@ -24,7 +24,7 @@ class CarrelloFermoMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Hai un carrello in sospeso');
+        return new Envelope(subject: __('Hai un carrello in sospeso'));
     }
 
     public function headers(): Headers

@@ -2,6 +2,7 @@ import { reactive, computed } from 'vue'
 import { api, TOKEN_KEY } from '@/lib/api'
 import { resetCustomers } from '@/stores/customer'
 import { useCart } from '@/stores/cart'
+import { LANGS, currentLang, hasSavedLang, setLang } from '@/i18n'
 
 const state = reactive({
   token: localStorage.getItem(TOKEN_KEY) || null,
@@ -28,11 +29,26 @@ export function useAuth() {
   // il portale è usato da agenti e da clienti B2B approvati: il ruolo arriva dal login (/login, /me)
   const isCliente = computed(() => state.user?.ruolo === 'cliente')
 
+  /**
+   * Lingua dopo l'accesso: chi non ha mai scelto una lingua su questo dispositivo prende quella del suo profilo
+   * (un cliente la imposta in registrazione); chi l'ha scelta la tiene, e se è un cliente la salviamo sul profilo
+   * così anche le sue email seguono la lingua che usa.
+   */
+  function allineaLingua(user) {
+    if (user?.ruolo !== 'cliente') return
+    if (!hasSavedLang()) {
+      if (LANGS.includes(user.lingua)) setLang(user.lingua, { save: false })
+    } else if (user.lingua !== currentLang()) {
+      api.put('/me/locale', { lingua: currentLang() }).catch(() => {})
+    }
+  }
+
   async function login(email, password) {
     const { data } = await api.post('/login', { email, password })
     state.token = data.token
     state.user = data.user
     persist()
+    allineaLingua(data.user)
   }
 
   async function refreshMe() {

@@ -29,16 +29,17 @@ function onChange(e) {
 
 <template>
   <div v-if="!isCliente">
-    <label class="label">Cliente</label>
+    <label class="label">{{ $t('customerSelect.label') }}</label>
     <select class="field" :value="selected?.id ?? ''" :disabled="state.loading" @change="onChange">
-      <option value="">— Seleziona un cliente —</option>
+      <option value="">{{ $t('customerSelect.pick') }}</option>
       <option v-for="c in options" :key="c.id" :value="c.id">
         {{ c.denominazione }}<template v-if="c.partita_iva"> · {{ c.partita_iva }}</template>
       </option>
     </select>
     <p v-if="selected" class="mt-1 text-xs text-zinc-500">
-      Listino <span class="font-semibold">{{ listinoLabel(selected.listino) }}</span>
-      <template v-if="selected.contrassegno_abilitato"> · contrassegno abilitato</template>
+      {{ $t('customerSelect.priceList') }} <span class="font-semibold">{{ listinoLabel(selected.listino) }}</span>
+      <template v-if="selected.contrassegno_abilitato"> · {{ $t('customerSelect.cod') }}</template>
+      <template v-if="selected.estero"> · {{ $t('customerSelect.foreign') }}</template>
     </p>
   </div>
 </template>

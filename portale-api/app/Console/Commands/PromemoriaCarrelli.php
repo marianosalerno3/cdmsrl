@@ -56,7 +56,7 @@ class PromemoriaCarrelli extends Command
                     }
                     $this->line("→ cliente {$cliente->denominazione} <{$cliente->email}>");
                     if (! $dry) {
-                        Mail::to($cliente->email)->queue(new CarrelloFermoMail($c));
+                        Mail::to($cliente->email)->locale($cliente->linguaPortale())->queue(new CarrelloFermoMail($c));
                         $c->forceFill(['promemoria_inviato_at' => now()])->saveQuietly();
                     }
                     $alCliente++;

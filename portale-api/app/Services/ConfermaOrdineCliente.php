@@ -30,7 +30,10 @@ class ConfermaOrdineCliente
             return false;
         }
 
-        Mail::to($ordine->cliente_email)->queue(new OrdineConfermaMail($ordine));
+        // nella lingua scelta dal cliente (it | en)
+        Mail::to($ordine->cliente_email)
+            ->locale($ordine->cliente?->linguaPortale() ?? 'it')
+            ->queue(new OrdineConfermaMail($ordine));
 
         return true;
     }

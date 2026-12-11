@@ -21,11 +21,13 @@ Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->midd
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 Route::post('/register-b2b', [RegisterB2BController::class, 'store'])->middleware('throttle:6,1');
 Route::get('/filters', [FilterController::class, 'index']);
+Route::get('/countries', [FilterController::class, 'countries']);   // paesi della registrazione
 
 // -------- Protette: agente attivo oppure cliente B2B approvato --------
 Route::middleware(['auth:sanctum', 'utente.attivo'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    Route::put('/me/locale', [AuthController::class, 'locale']);
 
     Route::get('/app-config', [AppConfigController::class, 'show']);
 

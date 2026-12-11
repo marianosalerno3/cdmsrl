@@ -5,6 +5,7 @@ import { useAuth } from '@/stores/auth'
 import { useConfig } from '@/stores/config'
 import { useCustomer } from '@/stores/customer'
 import { money, date, listinoLabel } from '@/lib/format'
+import { te } from '@/i18n'
 import Spinner from '@/components/Spinner.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -28,6 +29,10 @@ const monthlyOrders = computed(() => {
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
   }).length
 })
+
+// stato dell'ordine nella lingua scelta; uno stato nuovo, non ancora tradotto, si vede com'è
+const statusKey = (s) => `status.${String(s || '')}`
+const hasStatus = (s) => te(statusKey(s))
 
 async function loadOrders() {
   loading.value = true
@@ -72,63 +77,67 @@ onMounted(async () => {
       <div class="absolute inset-0 bg-dark/60 sm:hidden"></div>
       <div class="absolute inset-y-0 right-0 hidden w-[62%] bg-gradient-to-r from-dark via-dark/30 to-transparent sm:block"></div>
       <div class="relative p-6 sm:p-10">
-        <p class="text-sm text-white/70">Benvenuto</p>
-        <h1 class="text-2xl font-bold tracking-tight">{{ auth.user?.nome || (isCliente ? 'Cliente' : 'Agente') }}</h1>
-        <p v-if="!isCliente" class="mt-1 text-sm text-white/70">Codice agente {{ auth.user?.codice_agente }}</p>
-        <p v-else class="mt-1 text-sm text-white/70">Area riservata ai clienti B2B</p>
+        <p class="text-sm text-white/70">{{ $t('dashboard.welcome') }}</p>
+        <h1 class="text-2xl font-bold tracking-tight">
+          {{ auth.user?.nome || (isCliente ? $t('nav.roleClient') : $t('nav.roleAgent')) }}
+        </h1>
+        <p v-if="!isCliente" class="mt-1 text-sm text-white/70">
+          {{ $t('dashboard.agentCode') }} {{ auth.user?.codice_agente }}
+        </p>
+        <p v-else class="mt-1 text-sm text-white/70">{{ $t('dashboard.clientArea') }}</p>
       </div>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-3">
       <div class="card p-5">
-        <p class="text-sm text-zinc-500">Ordini mensili</p>
+        <p class="text-sm text-zinc-500">{{ $t('dashboard.monthlyOrders') }}</p>
         <p class="mt-1 text-3xl font-bold">{{ monthlyOrders }}</p>
-        <p class="text-xs text-zinc-400">mese corrente</p>
+        <p class="text-xs text-zinc-400">{{ $t('dashboard.currentMonth') }}</p>
       </div>
       <div v-if="!isCliente" class="card p-5">
-        <p class="text-sm text-zinc-500">Clienti portafoglio</p>
+        <p class="text-sm text-zinc-500">{{ $t('dashboard.portfolio') }}</p>
         <p class="mt-1 text-3xl font-bold">{{ customerState.list.length }}</p>
-        <RouterLink to="/agent/new-client" class="btn-link">+ Nuovo cliente</RouterLink>
+        <RouterLink to="/agent/new-client" class="btn-link">{{ $t('dashboard.newClient') }}</RouterLink>
       </div>
       <div v-else class="card p-5">
-        <p class="text-sm text-zinc-500">Il tuo listino</p>
+        <p class="text-sm text-zinc-500">{{ $t('dashboard.yourPriceList') }}</p>
         <p class="mt-1 text-3xl font-bold">{{ listinoLabel(auth.user?.listino_default) }}</p>
-        <RouterLink to="/catalog" class="btn-link">Vai al catalogo</RouterLink>
+        <RouterLink to="/catalog" class="btn-link">{{ $t('dashboard.goCatalog') }}</RouterLink>
       </div>
       <div class="card p-5">
-        <p class="text-xs uppercase tracking-wide text-zinc-400">Importo minimo nuovo ordine</p>
+        <p class="text-xs uppercase tracking-wide text-zinc-400">{{ $t('dashboard.minOrder') }}</p>
         <p class="mt-1 text-3xl font-bold">{{ money(config.importo_minimo_ordine) }}</p>
       </div>
     </div>
 
     <div class="card">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 p-4">
-        <h2 class="text-lg font-bold">I tuoi ordini</h2>
+        <h2 class="text-lg font-bold">{{ $t('dashboard.yourOrders') }}</h2>
         <select v-model="season" class="field !w-auto" @change="onSeason">
-          <option value="">Tutte le stagioni</option>
+          <option value="">{{ $t('dashboard.allSeasons') }}</option>
           <option v-for="s in seasons" :key="s.codice" :value="s.codice">
             {{ s.codice }}<template v-if="s.nome"> — {{ s.nome }}</template>
           </option>
         </select>
       </div>
 
-      <Spinner v-if="loading" label="Carico gli ordini…" />
+      <Spinner v-if="loading" :label="$t('dashboard.loadingOrders')" />
       <p v-else-if="error" class="p-6 text-sm text-red-600">{{ error }}</p>
       <EmptyState
         v-else-if="!orders.length"
-        title="Nessun ordine"
-        subtitle="Gli ordini che invii dal catalogo compaiono qui."
+        :title="$t('dashboard.noOrders')"
+        :subtitle="$t('dashboard.noOrdersHint')"
         class="m-4"
       />
       <div v-else class="overflow-x-auto">
         <table class="w-full min-w-[560px] text-sm">
           <thead>
             <tr class="text-left text-xs uppercase tracking-wide text-zinc-400">
-              <th class="p-3">N. Ordine</th>
-              <th class="p-3">Cliente</th>
-              <th class="p-3">Stato</th>
-              <th class="p-3 text-right">Totale</th>
-              <th class="p-3">Data</th>
+              <th class="p-3">{{ $t('dashboard.thNumber') }}</th>
+              <th class="p-3">{{ $t('dashboard.thCustomer') }}</th>
+              <th class="p-3">{{ $t('dashboard.thStatus') }}</th>
+              <th class="p-3 text-right">{{ $t('dashboard.thTotal') }}</th>
+              <th class="p-3">{{ $t('dashboard.thDate') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -137,7 +146,7 @@ onMounted(async () => {
               <td class="p-3">{{ o.cliente_nome || o.cliente?.ragione_sociale || '—' }}</td>
               <td class="p-3">
                 <span class="rounded-full bg-dark-glass px-2 py-0.5 text-xs font-medium capitalize">
-                  {{ (o.stato || '').replaceAll('_', ' ') }}
+                  {{ hasStatus(o.stato) ? $t(statusKey(o.stato)) : (o.stato || '').replaceAll('_', ' ') }}
                 </span>
               </td>
               <td class="p-3 text-right font-semibold">{{ money(o.totale) }}</td>

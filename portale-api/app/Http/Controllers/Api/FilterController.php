@@ -13,6 +13,15 @@ use Illuminate\Http\JsonResponse;
  */
 class FilterController extends Controller
 {
+    /** GET /api/countries — paesi accettati in registrazione (codici ISO; i nomi li traduce il browser) e quali sono dell'UE. */
+    public function countries(): JsonResponse
+    {
+        return response()->json([
+            'countries' => config('paesi.elenco'),
+            'eu' => config('paesi.ue'),
+        ]);
+    }
+
     public function index(): JsonResponse
     {
         // pacchetti creati da CDM per linea, nell'ordine scelto; solo quelli con almeno un prodotto pubblicato

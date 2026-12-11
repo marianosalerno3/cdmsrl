@@ -24,7 +24,7 @@ const priceLabel = computed(() => {
         class="size-full object-cover transition duration-300 group-hover:scale-[1.03]"
         loading="lazy"
       />
-      <div v-else class="grid size-full place-items-center text-xs text-zinc-400">nessuna immagine</div>
+      <div v-else class="grid size-full place-items-center text-xs text-zinc-400">{{ $t('common.noImage') }}</div>
     </div>
     <div class="flex flex-1 flex-col gap-1 p-3">
       <div class="flex items-center justify-between text-[11px] uppercase tracking-wide text-zinc-400">
@@ -38,14 +38,14 @@ const priceLabel = computed(() => {
         <span
           v-if="product.programmata"
           class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-700"
-          >programmato</span
+          >{{ $t('catalog.scheduled') }}</span
         >
         <span
           v-else
           class="text-xs"
           :class="product.giacenza_totale > 0 ? 'text-emerald-600' : 'text-zinc-400'"
         >
-          {{ product.giacenza_totale > 0 ? `${product.giacenza_totale} pz` : 'esaurito' }}
+          {{ product.giacenza_totale > 0 ? `${product.giacenza_totale} ${$t('common.pieces')}` : $t('catalog.soldOut') }}
         </span>
       </div>
     </div>

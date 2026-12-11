@@ -1,17 +1,20 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { api, errorMessage } from '@/lib/api'
 import { useCart } from '@/stores/cart'
 import { useCustomer } from '@/stores/customer'
 import { useAuth } from '@/stores/auth'
 import { useConfig } from '@/stores/config'
 import { money, date } from '@/lib/format'
+import { tColor } from '@/i18n/dict'
 import CustomerSelect from '@/components/CustomerSelect.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const cart = useCart()
 const { selected, load: loadCustomers, select: selectCustomer } = useCustomer()
 const { isCliente } = useAuth()
@@ -27,24 +30,35 @@ const success = ref(null) // ordini creati (pronto e/o programmato)
 // carrello diviso in pronto consegna e programmato: sono due ordini distinti
 const gruppi = computed(() =>
   [
-    { key: 'pronto', titolo: 'Pronto consegna', righe: cart.righePronto.value },
-    { key: 'programmato', titolo: 'Ordine programmato', righe: cart.righeProgrammate.value },
+    { key: 'pronto', titolo: t('cart.groupReady'), righe: cart.righePronto.value },
+    { key: 'programmato', titolo: t('cart.groupScheduled'), righe: cart.righeProgrammate.value },
   ].filter((g) => g.righe.length),
 )
 const partenzeProgrammato = computed(() => [
   ...new Set(cart.righeProgrammate.value.map((i) => i.partenza).filter(Boolean)),
 ])
 
-// il contrassegno si offre al cliente solo se il backoffice glielo ha abilitato (l'API lo verifica comunque)
+// il contrassegno si offre al cliente solo se il backoffice glielo ha abilitato (l'API lo verifica comunque);
+// un cliente con sede fuori dall'Italia non paga con la carta (spedizione da concordare): bonifico
 const metodi = computed(() =>
   (config.metodi_pagamento ?? ['bonifico', 'contrassegno', 'stripe']).filter(
-    (m) => m !== 'contrassegno' || !isCliente.value || selected.value?.contrassegno_abilitato,
+    (m) =>
+      (m !== 'contrassegno' || !isCliente.value || selected.value?.contrassegno_abilitato) &&
+      (m !== 'stripe' || !cart.estero.value),
   ),
 )
+// se cambiando cliente il metodo scelto non è più disponibile, si riparte da "Seleziona…"
+watch(metodi, (list) => {
+  if (metodo.value && !list.includes(metodo.value)) metodo.value = ''
+})
 
 const canSubmit = computed(
   () => selected.value && cart.state.items.length && metodo.value && !cart.belowMinimum.value,
 )
+
+// "IVA incl." solo se l'IVA c'è (aliquota 0%: reverse charge / esportazione)
+const conIva = computed(() => cart.vatRate.value > 0)
+const shippingDaConcordare = computed(() => !cart.righePronto.value.length || cart.estero.value)
 
 async function conferma() {
   error.value = ''
@@ -75,7 +89,7 @@ async function conferma() {
     cart.clear()
     success.value = ordini
   } catch (e) {
-    error.value = errorMessage(e, 'Invio ordine non riuscito.')
+    error.value = errorMessage(e, t('cart.sendFailed'))
   } finally {
     submitting.value = false
   }
@@ -98,14 +112,14 @@ onMounted(async () => {
         }
         success.value = [data.data, ...programmati]
       } else {
-        error.value = 'Pagamento non confermato.'
+        error.value = t('cart.paymentNotConfirmed')
       }
     } catch (e) {
       error.value = errorMessage(e)
     }
     router.replace({ name: 'cart' })
   } else if (stripe === 'cancel') {
-    error.value = 'Pagamento annullato.'
+    error.value = t('cart.paymentCancelled')
     router.replace({ name: 'cart' })
   }
 
@@ -123,44 +137,46 @@ onMounted(async () => {
 
 <template>
   <div class="mx-auto max-w-3xl space-y-5">
-    <h1 class="text-2xl font-bold tracking-tight">Carrello</h1>
+    <h1 class="text-2xl font-bold tracking-tight">{{ $t('cart.title') }}</h1>
 
     <div v-if="success" class="card p-8 text-center">
-      <h2 class="text-xl font-bold">{{ success.length > 1 ? 'Ordini inviati' : 'Ordine inviato' }}</h2>
+      <h2 class="text-xl font-bold">{{ success.length > 1 ? $t('cart.sentMany') : $t('cart.sentOne') }}</h2>
       <div v-for="o in success" :key="o.id" class="mt-3">
-        <p class="font-semibold">{{ o.numero }}{{ o.programmato ? ' · programmato' : '' }}</p>
-        <p v-if="o.programmato" class="text-sm text-zinc-500">
-          Spedizione e pagamento verranno concordati con il commerciale.
-        </p>
-        <p v-else class="text-sm text-zinc-500">Totale {{ money(o.totale) }} (IVA incl.)</p>
+        <p class="font-semibold">{{ o.numero }}{{ o.programmato ? ` · ${$t('cart.scheduledTag')}` : '' }}</p>
+        <p v-if="o.programmato" class="text-sm text-zinc-500">{{ $t('cart.scheduledNote') }}</p>
+        <template v-else>
+          <p class="text-sm text-zinc-500">
+            {{ o.iva_perc > 0
+              ? $t('cart.totalVatIncl', { amount: money(o.totale) })
+              : $t('cart.totalVatExcl', { amount: money(o.totale) }) }}
+          </p>
+          <p v-if="selected?.estero" class="text-sm text-zinc-500">{{ $t('cart.foreignNote') }}</p>
+        </template>
       </div>
       <div class="mt-6 flex justify-center gap-3">
-        <RouterLink to="/catalog" class="btn-primary">Nuovo ordine</RouterLink>
-        <RouterLink to="/dashboard" class="btn-ghost">Vai alla dashboard</RouterLink>
+        <RouterLink to="/catalog" class="btn-primary">{{ $t('cart.newOrder') }}</RouterLink>
+        <RouterLink to="/dashboard" class="btn-ghost">{{ $t('cart.goDashboard') }}</RouterLink>
       </div>
     </div>
 
     <template v-else>
       <EmptyState
         v-if="!cart.state.items.length"
-        title="Il carrello è vuoto"
-        subtitle="Aggiungi prodotti dal catalogo."
+        :title="$t('cart.emptyTitle')"
+        :subtitle="$t('cart.emptyHint')"
       >
-        <RouterLink to="/catalog" class="btn-primary mt-2">Vai al catalogo</RouterLink>
+        <RouterLink to="/catalog" class="btn-primary mt-2">{{ $t('cart.goCatalog') }}</RouterLink>
       </EmptyState>
 
       <template v-else>
-        <p
-          v-if="cart.misto.value"
-          class="rounded-lg bg-zinc-100 px-3 py-2 text-xs text-zinc-600"
-        >
-          Nel carrello ci sono capi in pronto consegna e capi programmati: verranno inviati come due ordini separati.
+        <p v-if="cart.misto.value" class="rounded-lg bg-zinc-100 px-3 py-2 text-xs text-zinc-600">
+          {{ $t('cart.mixed') }}
         </p>
         <div v-for="g in gruppi" :key="g.key" class="card divide-y divide-zinc-100">
           <div v-if="cart.programmato.value" class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
             {{ g.titolo }}
             <span v-if="g.key === 'programmato' && partenzeProgrammato.length" class="font-normal normal-case">
-              · partenza spedizioni {{ partenzeProgrammato.map((d) => date(d)).join(', ') }}
+              · {{ $t('cart.departure', { dates: partenzeProgrammato.map((d) => date(d)).join(', ') }) }}
             </span>
           </div>
           <div
@@ -171,7 +187,7 @@ onMounted(async () => {
             <div class="min-w-0 flex-1">
               <p class="truncate font-medium">{{ i.nome }}</p>
               <p class="text-xs text-zinc-500">
-                {{ i.codice }} · {{ i.taglia }} / {{ i.colore }} · {{ money(i.prezzo) }}
+                {{ i.codice }} · {{ i.taglia }} / {{ tColor(i.colore) }} · {{ money(i.prezzo) }}
               </p>
             </div>
             <input
@@ -191,59 +207,67 @@ onMounted(async () => {
 
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
-              <label class="label">Metodo di pagamento</label>
+              <label class="label">{{ $t('cart.paymentMethod') }}</label>
               <select v-model="metodo" class="field">
-                <option value="">Seleziona…</option>
+                <option value="">{{ $t('cart.select') }}</option>
                 <option v-for="m in metodi" :key="m" :value="m">{{ paymentLabel(m) }}</option>
               </select>
             </div>
             <div>
-              <label class="label">Indirizzo spedizione</label>
+              <label class="label">{{ $t('cart.shippingAddress') }}</label>
               <input
                 v-model="indirizzo"
                 class="field"
-                :placeholder="selected?.indirizzo || 'Indirizzo del cliente'"
+                :placeholder="selected?.indirizzo || $t('cart.customerAddress')"
               />
             </div>
           </div>
           <div>
-            <label class="label">Note ordine (opzionale)</label>
+            <label class="label">{{ $t('cart.notes') }}</label>
             <textarea v-model="note" rows="2" class="field"></textarea>
           </div>
         </div>
 
         <div class="card space-y-2 p-4 text-sm">
-          <div class="flex justify-between"><span>Subtotale</span><span>{{ money(cart.subtotal.value) }}</span></div>
+          <div class="flex justify-between"><span>{{ $t('cart.subtotal') }}</span><span>{{ money(cart.subtotal.value) }}</span></div>
           <div class="flex justify-between">
-            <span>Spese spedizione{{ cart.misto.value ? ' (ordine pronto)' : '' }}</span>
-            <span v-if="!cart.righePronto.value.length">Da definire</span>
+            <span>{{ $t('cart.shipping') }}{{ cart.misto.value ? $t('cart.readyOrder') : '' }}</span>
+            <span v-if="shippingDaConcordare">{{ $t('cart.toBeAgreed') }}</span>
             <span v-else>{{ money(cart.shipping.value) }}</span>
           </div>
           <p class="-mt-1 text-xs text-zinc-400">
-            <template v-if="cart.righePronto.value.length">
-              Pronto: {{ money(config.spedizione_pronto_fissa) }} fino a {{ money(config.spedizione_pronto_soglia) }};
-              da {{ money(config.spedizione_pronto_soglia) }} in su {{ config.spedizione_pronto_perc }}% sul totale ordine, arrotondato all'euro per eccesso (minimo {{ money(config.spedizione_pronto_fissa) }}).
-            </template>
-            <template v-if="cart.programmato.value">
-              Ordine programmato: la spedizione e il pagamento vengono concordati con il commerciale.
-              <template v-if="metodo === 'stripe'">Il pagamento con carta vale per l'ordine in pronto consegna.</template>
+            <template v-if="cart.estero.value">{{ $t('cart.foreignRule') }}</template>
+            <template v-else>
+              <template v-if="cart.righePronto.value.length">
+                {{
+                  $t('cart.readyRule', {
+                    fixed: money(config.spedizione_pronto_fissa),
+                    threshold: money(config.spedizione_pronto_soglia),
+                    perc: config.spedizione_pronto_perc,
+                  })
+                }}
+              </template>
+              <template v-if="cart.programmato.value">
+                {{ $t('cart.scheduledRule') }}
+                <template v-if="metodo === 'stripe'">{{ $t('cart.cardNote') }}</template>
+              </template>
             </template>
           </p>
           <div class="flex justify-between text-zinc-500">
-            <span>IVA ({{ cart.vatRate.value }}%)</span><span>{{ money(cart.vatAmount.value) }}</span>
+            <span>{{ $t('cart.vat', { rate: cart.vatRate.value }) }}</span><span>{{ money(cart.vatAmount.value) }}</span>
           </div>
           <div class="flex justify-between border-t border-zinc-100 pt-2 text-base font-bold">
-            <span>Totale ordine (IVA incl.)</span><span>{{ money(cart.total.value) }}</span>
+            <span>{{ conIva ? $t('cart.totalVat') : $t('cart.totalNoVat') }}</span><span>{{ money(cart.total.value) }}</span>
           </div>
           <p v-if="cart.belowMinimum.value" class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-            Ordine sotto l'importo minimo di {{ money(config.importo_minimo_ordine) }}.
+            {{ $t('cart.belowMinimum', { amount: money(config.importo_minimo_ordine) }) }}
           </p>
         </div>
 
         <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
 
         <button class="btn-primary w-full" :disabled="!canSubmit || submitting" @click="conferma">
-          {{ submitting ? 'Invio…' : metodo === 'stripe' ? 'Paga e conferma' : 'Conferma ordine' }}
+          {{ submitting ? $t('common.sending') : metodo === 'stripe' ? $t('cart.payAndConfirm') : $t('cart.confirm') }}
         </button>
       </template>
     </template>

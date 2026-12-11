@@ -80,7 +80,9 @@ return [
 
     'locale' => env('APP_LOCALE', 'en'),
 
-    'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
+    // Italiano: i testi del portale nel codice sono in italiano e lang/en.json li traduce. Con l'inglese come riserva,
+    // un testo non ancora tradotto uscirebbe in inglese anche per chi usa l'italiano.
+    'fallback_locale' => 'it',
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 

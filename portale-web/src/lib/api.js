@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { currentLang, t } from '@/i18n'
 
 const TOKEN_KEY = 'token'
 
@@ -8,10 +9,11 @@ export const api = axios.create({
   headers: { Accept: 'application/json' },
 })
 
-// --- request: Bearer token da localStorage ---
+// --- request: Bearer token da localStorage + lingua scelta (l'API risponde nella stessa lingua) ---
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY)
   if (token) config.headers.Authorization = `Bearer ${token}`
+  config.headers['X-Locale'] = currentLang()
   return config
 })
 
@@ -24,9 +26,12 @@ export function setUnauthorizedHandler(fn) {
 api.interceptors.response.use(
   (r) => r,
   (error) => {
-    // 401 = token scaduto/revocato; 403 "Account non attivo" = utente disattivato dopo il login
+    // 401 = token scaduto/revocato; 403 con code "account_inactive" = utente disattivato dopo il login
+    // (il controllo sul testo, in italiano, resta per le risposte emesse da un server non ancora aggiornato)
+    const data = error.response?.data
     const disattivato =
-      error.response?.status === 403 && String(error.response?.data?.message || '').startsWith('Account non attivo')
+      error.response?.status === 403 &&
+      (data?.code === 'account_inactive' || String(data?.message || '').startsWith('Account non attivo'))
     if (error.response?.status === 401 || disattivato) {
       localStorage.removeItem(TOKEN_KEY)
       localStorage.removeItem('user')
@@ -36,8 +41,8 @@ api.interceptors.response.use(
   },
 )
 
-/** Estrae il messaggio d'errore leggibile da una risposta axios (formato Laravel). */
-export function errorMessage(error, fallback = 'Si è verificato un errore. Riprova.') {
+/** Estrae il messaggio d'errore leggibile da una risposta axios (formato Laravel, già nella lingua scelta). */
+export function errorMessage(error, fallback = t('common.genericError')) {
   const data = error?.response?.data
   if (!data) return error?.message || fallback
   if (typeof data === 'string') return data

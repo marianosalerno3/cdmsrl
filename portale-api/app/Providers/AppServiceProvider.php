@@ -39,14 +39,15 @@ class AppServiceProvider extends ServiceProvider
         ResetPassword::createUrlUsing(fn ($notifiable, string $token) => rtrim((string) config('portale.spa_url'), '/')
             .'/reset-password?token='.$token.'&email='.urlencode($notifiable->getEmailForPasswordReset()));
 
+        // la mail segue la lingua in cui l'utente sta usando il portale (header X-Locale della richiesta)
         ResetPassword::toMailUsing(fn ($notifiable, string $token) => (new MailMessage)
-            ->subject('Reimposta la tua password')
-            ->greeting('Ciao,')
-            ->line('Hai chiesto di reimpostare la password del tuo accesso al Portale B2B.')
-            ->action('Scegli una nuova password', rtrim((string) config('portale.spa_url'), '/')
+            ->subject(__('Reimposta la tua password'))
+            ->greeting(__('Ciao,'))
+            ->line(__('Hai chiesto di reimpostare la password del tuo accesso al Portale B2B.'))
+            ->action(__('Scegli una nuova password'), rtrim((string) config('portale.spa_url'), '/')
                 .'/reset-password?token='.$token.'&email='.urlencode($notifiable->getEmailForPasswordReset()))
-            ->line('Il link è valido per '.config('auth.passwords.agenti.expire').' minuti.')
-            ->line('Se non sei stato tu, ignora questa email: la tua password resta invariata.')
+            ->line(__('Il link è valido per :minuti minuti.', ['minuti' => config('auth.passwords.agenti.expire')]))
+            ->line(__('Se non sei stato tu, ignora questa email: la tua password resta invariata.'))
             ->salutation('Portale B2B CDM'));
     }
 }

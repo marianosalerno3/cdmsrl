@@ -79,7 +79,7 @@ class CartController extends Controller
     {
         Carrello::where('cliente_id', $this->cliente($request)->id)->delete();
 
-        return response()->json(['message' => 'Carrello eliminato.']);
+        return response()->json(['message' => __('Carrello eliminato.')]);
     }
 
     /** Il cliente per cui si lavora: sé stesso se è un cliente, un cliente del portafoglio se è un agente. */

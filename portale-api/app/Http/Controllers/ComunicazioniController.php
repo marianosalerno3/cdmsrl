@@ -13,6 +13,9 @@ class ComunicazioniController extends Controller
             $cliente->forceFill(['consenso_comunicazioni_revocato_at' => now()])->saveQuietly();
         }
 
+        // la pagina parla la lingua del cliente (it | en)
+        app()->setLocale($cliente->linguaPortale());
+
         return view('comunicazioni-annullate', ['cliente' => $cliente]);
     }
 }

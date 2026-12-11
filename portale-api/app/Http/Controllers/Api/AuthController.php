@@ -28,7 +28,7 @@ class AuthController extends Controller
         if ($agente && $agente->password && Hash::check($data['password'], $agente->password)) {
             if (! $agente->attivo) {
                 throw ValidationException::withMessages([
-                    'email' => 'Account agente non attivo.',
+                    'email' => __('Account agente non attivo.'),
                 ]);
             }
 
@@ -50,9 +50,9 @@ class AuthController extends Controller
         if (! $cliente->puoAccedere()) {
             throw ValidationException::withMessages([
                 'email' => match (true) {
-                    $cliente->stato_richiesta === RichiestaStato::InAttesa => 'La tua registrazione è in attesa di approvazione. Ti contatteremo appena verificata.',
-                    $cliente->stato_richiesta === RichiestaStato::Rifiutato => 'La tua registrazione non è stata approvata. Contatta il backoffice.',
-                    default => 'Account non attivo. Contatta il backoffice.',
+                    $cliente->stato_richiesta === RichiestaStato::InAttesa => __('La tua registrazione è in attesa di approvazione. Ti contatteremo appena verificata.'),
+                    $cliente->stato_richiesta === RichiestaStato::Rifiutato => __('La tua registrazione non è stata approvata. Contatta il backoffice.'),
+                    default => __('Account non attivo. Contatta il backoffice.'),
                 },
             ]);
         }
@@ -78,7 +78,23 @@ class AuthController extends Controller
     {
         $request->user()->currentAccessToken()->delete();
 
-        return response()->json(['message' => 'Logout effettuato.']);
+        return response()->json(['message' => __('Logout effettuato.')]);
+    }
+
+    /**
+     * PUT /api/me/locale — la lingua scelta nel portale diventa quella delle email e dei documenti destinati al cliente.
+     * Gli agenti non hanno una lingua salvata: la richiesta va a buon fine senza modificare nulla.
+     */
+    public function locale(Request $request): JsonResponse
+    {
+        $data = $request->validate(['lingua' => ['required', 'string', 'in:it,en']]);
+
+        $utente = $request->user();
+        if ($utente instanceof Cliente) {
+            $utente->forceFill(['lingua' => $data['lingua']])->saveQuietly();
+        }
+
+        return response()->json(['lingua' => $data['lingua']]);
     }
 
     public function forgotPassword(Request $request): JsonResponse
@@ -93,7 +109,7 @@ class AuthController extends Controller
         Password::broker('clienti')->sendResetLink($credentials);
 
         return response()->json([
-            'message' => 'Se l\'indirizzo è registrato, riceverai un\'email con il link per reimpostare la password.',
+            'message' => __('Se l\'indirizzo è registrato, riceverai un\'email con il link per reimpostare la password.'),
         ]);
     }
 
@@ -121,8 +137,8 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => $status === Password::PASSWORD_RESET
-                ? 'Password aggiornata: ora puoi accedere.'
-                : 'Il link non è valido o è scaduto. Richiedine uno nuovo dalla pagina di accesso.',
+                ? __('Password aggiornata: ora puoi accedere.')
+                : __('Il link non è valido o è scaduto. Richiedine uno nuovo dalla pagina di accesso.'),
         ], $status === Password::PASSWORD_RESET ? 200 : 422);
     }
 
@@ -137,6 +153,8 @@ class AuthController extends Controller
                 'codice_agente' => $utente->agente?->codice_agente,
                 'listino_default' => $utente->listinoEffettivo()->value,
                 'commissione_perc' => null,
+                'lingua' => $utente->linguaPortale(),
+                'nazione' => strtoupper((string) ($utente->nazione ?: 'IT')),
             ];
         }
 

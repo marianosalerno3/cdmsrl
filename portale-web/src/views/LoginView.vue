@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { useAuth } from '@/stores/auth'
 import { COMPANY_NAME } from '@/lib/brand'
 import { useConfig } from '@/stores/config'
@@ -8,6 +9,7 @@ import { api, errorMessage } from '@/lib/api'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const { login } = useAuth()
 const { load: loadConfig } = useConfig()
 
@@ -33,11 +35,10 @@ async function submit() {
     } else {
       // agenti e clienti B2B: stesso modulo, l'email contiene il link per scegliere una nuova password
       await api.post('/forgot-password', { email: form.value.email })
-      notice.value =
-        'Se l’indirizzo è registrato, riceverai un’email con il link per scegliere una nuova password (controlla anche lo spam).'
+      notice.value = t('login.forgotNotice')
     }
   } catch (e) {
-    error.value = errorMessage(e, 'Credenziali non valide.')
+    error.value = errorMessage(e, t('login.invalid'))
   } finally {
     loading.value = false
   }
@@ -48,19 +49,19 @@ async function submit() {
   <div class="grid min-h-screen place-items-center p-4">
     <div class="card w-full max-w-md p-8">
       <p class="text-center text-3xl font-extrabold uppercase tracking-tight">{{ COMPANY_NAME }}</p>
-      <h1 class="mt-1 text-center text-sm font-medium uppercase tracking-widest text-zinc-500">Portale B2B</h1>
+      <h1 class="mt-1 text-center text-sm font-medium uppercase tracking-widest text-zinc-500">{{ $t('login.portal') }}</h1>
       <p class="mt-1 text-center text-sm text-zinc-500">
-        {{ mode === 'login' ? 'Accedi come agente o come cliente B2B' : 'Recupero password' }}
+        {{ mode === 'login' ? $t('login.subtitle') : $t('login.recovery') }}
       </p>
 
       <form class="mt-6 space-y-4" @submit.prevent="submit">
         <div>
-          <label class="label">Email</label>
-          <input v-model="form.email" type="email" required class="field" placeholder="nome@azienda.com" />
+          <label class="label">{{ $t('login.email') }}</label>
+          <input v-model="form.email" type="email" required class="field" placeholder="name@company.com" />
         </div>
 
         <div v-if="mode === 'login'">
-          <label class="label">Password</label>
+          <label class="label">{{ $t('login.password') }}</label>
           <input v-model="form.password" type="password" required class="field" placeholder="••••••••" />
         </div>
 
@@ -68,7 +69,7 @@ async function submit() {
         <p v-if="notice" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{{ notice }}</p>
 
         <button class="btn-primary w-full" :disabled="loading">
-          {{ loading ? 'Attendere…' : mode === 'login' ? 'Accedi' : 'Invia richiesta' }}
+          {{ loading ? $t('common.wait') : mode === 'login' ? $t('login.signIn') : $t('login.sendRequest') }}
         </button>
       </form>
 
@@ -77,14 +78,14 @@ async function submit() {
           class="btn-link"
           @click="((mode = mode === 'login' ? 'forgot' : 'login'), (error = ''), (notice = ''))"
         >
-          {{ mode === 'login' ? 'Password dimenticata?' : 'Torna al login' }}
+          {{ mode === 'login' ? $t('login.forgot') : $t('login.backToLogin') }}
         </button>
         <RouterLink to="/register-b2b" class="text-sm font-semibold text-zinc-500 hover:text-ink">
-          Nuovo cliente? Registrati come B2B (l'accesso viene attivato dopo l'approvazione)
+          {{ $t('login.register') }}
         </RouterLink>
         <p class="text-xs text-zinc-400">
-          <RouterLink to="/privacy" class="underline">Privacy e cookie</RouterLink> ·
-          <RouterLink to="/condizioni" class="underline">Condizioni d'uso</RouterLink>
+          <RouterLink to="/privacy" class="underline">{{ $t('footer.privacy') }}</RouterLink> ·
+          <RouterLink to="/condizioni" class="underline">{{ $t('footer.terms') }}</RouterLink>
         </p>
       </div>
     </div>

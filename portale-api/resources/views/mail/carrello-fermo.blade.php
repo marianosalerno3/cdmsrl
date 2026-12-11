@@ -1,27 +1,27 @@
 @component('mail::message')
-# Il tuo carrello ti aspetta
+# {{ __('Il tuo carrello ti aspetta') }}
 
-Gentile {{ $cliente->denominazione }},
+{{ __('Gentile :nome,', ['nome' => $cliente->denominazione]) }}
 
-hai lasciato dei prodotti nel carrello del portale B2B. Li abbiamo tenuti da parte: puoi riprendere da dove avevi lasciato e completare l'ordine.
+{{ __('hai lasciato dei prodotti nel carrello del portale B2B. Li abbiamo tenuti da parte: puoi riprendere da dove avevi lasciato e completare l\'ordine.') }}
 
 @component('mail::table')
-| Prodotto | Qtà | Importo |
+| {{ __('Prodotto') }} | {{ __('Qtà') }} | {{ __('Importo') }} |
 |:---|---:|---:|
 @foreach ($carrello->righe as $riga)
-| {{ $riga['nome'] ?? $riga['codice'] ?? 'Articolo' }}{{ ! empty($riga['taglia']) ? ' · '.$riga['taglia'] : '' }}{{ ! empty($riga['colore']) ? ' · '.$riga['colore'] : '' }} | {{ $riga['quantita'] }} | € {{ number_format($riga['prezzo'] * $riga['quantita'], 2, ',', '.') }} |
+| {{ $riga['nome'] ?? $riga['codice'] ?? __('Articolo') }}{{ ! empty($riga['taglia']) ? ' · '.$riga['taglia'] : '' }}{{ ! empty($riga['colore']) ? ' · '.$riga['colore'] : '' }} | {{ $riga['quantita'] }} | {{ \App\Support\Formato::eur($riga['prezzo'] * $riga['quantita']) }} |
 @endforeach
-| **Totale merce (IVA esclusa)** | | **€ {{ number_format($carrello->totale, 2, ',', '.') }}** |
+| **{{ __('Totale merce (IVA esclusa)') }}** | | **{{ \App\Support\Formato::eur($carrello->totale) }}** |
 @endcomponent
 
 @component('mail::button', ['url' => $carrelloUrl])
-Riprendi il carrello
+{{ __('Riprendi il carrello') }}
 @endcomponent
 
-Disponibilità e prezzi possono cambiare: nel carrello trovi sempre i valori aggiornati.
+{{ __('Disponibilità e prezzi possono cambiare: nel carrello trovi sempre i valori aggiornati.') }}
 
-Grazie,
+{{ __('Grazie,') }}
 {{ config('app.name') }}
 
-<small>Ricevi questa email perché hai acconsentito alle comunicazioni commerciali. <a href="{{ $annullaUrl }}">Non voglio più riceverle</a>.</small>
+<small>{{ __('Ricevi questa email perché hai acconsentito alle comunicazioni commerciali.') }} <a href="{{ $annullaUrl }}">{{ __('Non voglio più riceverle') }}</a>.</small>
 @endcomponent

@@ -1,8 +1,15 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, errorMessage } from '@/lib/api'
+import { useCountries, vatExample } from '@/lib/countries'
+import CountrySelect from '@/components/CountrySelect.vue'
+
+const { t, locale } = useI18n()
+const { isEu } = useCountries()
 
 const form = ref({
+  nazione: locale.value === 'it' ? 'IT' : '',
   ragione_sociale: '',
   partita_iva: '',
   codice_fiscale: '',
@@ -25,6 +32,22 @@ const loading = ref(false)
 const error = ref('')
 const done = ref(false)
 
+// Italia: PEC o codice SDI e provincia obbligatori. Altri paesi: niente PEC/SDI, stato/regione facoltativo.
+const italia = computed(() => form.value.nazione === 'IT')
+const estero = computed(() => !!form.value.nazione && !italia.value)
+const esempioPiva = computed(() => vatExample(form.value.nazione, isEu(form.value.nazione)))
+
+// cambiando paese si tolgono i dati che valgono solo per l'Italia
+watch(
+  () => form.value.nazione,
+  (n) => {
+    if (n !== 'IT') {
+      form.value.pec = ''
+      form.value.codice_sdi = ''
+    }
+  },
+)
+
 function onFiles(e) {
   documenti.value = Array.from(e.target.files || [])
 }
@@ -32,28 +55,29 @@ function onFiles(e) {
 async function submit() {
   error.value = ''
   if (form.value.password !== form.value.password_confirmation) {
-    error.value = 'Le due password non coincidono.'
+    error.value = t('register.errPasswordMismatch')
     return
   }
   if (!accettoPrivacy.value) {
-    error.value = 'Per registrarti devi accettare l’informativa privacy e le condizioni d’uso.'
+    error.value = t('register.errPrivacy')
     return
   }
   if (!accettoComunicazioni.value) {
-    error.value = 'Per registrarti devi acconsentire alle comunicazioni commerciali (puoi annullare l’iscrizione in qualsiasi momento).'
+    error.value = t('register.errComms')
     return
   }
   loading.value = true
   try {
     const fd = new FormData()
     Object.entries(form.value).forEach(([k, v]) => v && fd.append(k, v))
+    fd.append('lingua', locale.value)
     fd.append('accetto_privacy', '1')
     fd.append('accetto_comunicazioni', '1')
     documenti.value.forEach((f) => fd.append('documenti[]', f))
     await api.post('/register-b2b', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
     done.value = true
   } catch (e) {
-    error.value = errorMessage(e, 'Registrazione non riuscita.')
+    error.value = errorMessage(e, t('register.errGeneric'))
   } finally {
     loading.value = false
   }
@@ -63,41 +87,54 @@ async function submit() {
 <template>
   <div class="mx-auto max-w-2xl p-4 py-8">
     <div v-if="done" class="card p-8 text-center">
-      <h1 class="text-xl font-bold">Registrazione inviata</h1>
-      <p class="mt-2 text-sm text-zinc-500">
-        Verificheremo i tuoi dati e i documenti. Quando la registrazione sarà approvata potrai accedere con
-        l'email e la password che hai scelto: ti avviseremo via email.
-      </p>
-      <RouterLink to="/login" class="btn-primary mt-6">Torna al login</RouterLink>
+      <h1 class="text-xl font-bold">{{ $t('register.sent') }}</h1>
+      <p class="mt-2 text-sm text-zinc-500">{{ $t('register.sentText') }}</p>
+      <RouterLink to="/login" class="btn-primary mt-6">{{ $t('register.backToLogin') }}</RouterLink>
     </div>
 
     <div v-else class="card p-6 sm:p-8">
-      <h1 class="text-xl font-bold tracking-tight">Registrazione Cliente B2B</h1>
-      <p class="mt-1 text-sm text-zinc-500">I campi con * sono obbligatori.</p>
+      <h1 class="text-xl font-bold tracking-tight">{{ $t('register.title') }}</h1>
+      <p class="mt-1 text-sm text-zinc-500">{{ $t('common.required') }}</p>
 
       <form class="mt-6 grid gap-4 sm:grid-cols-2" @submit.prevent="submit">
         <div class="sm:col-span-2">
-          <label class="label">Ragione sociale *</label>
+          <CountrySelect
+            v-model="form.nazione"
+            :label="$t('register.country')"
+            :placeholder="$t('register.countryPlaceholder')"
+            required
+          />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="label">{{ $t('register.company') }}</label>
           <input v-model="form.ragione_sociale" required class="field" />
         </div>
         <div>
-          <label class="label">Partita IVA *</label>
-          <input v-model="form.partita_iva" required class="field" />
+          <label class="label">{{ italia ? $t('register.vatIt') : $t('register.vatForeign') }}</label>
+          <input v-model="form.partita_iva" required class="field" :placeholder="estero ? esempioPiva : ''" />
+          <p v-if="estero" class="mt-1 text-xs text-zinc-500">
+            {{
+              isEu(form.nazione)
+                ? $t('register.vatHintEu', { example: esempioPiva })
+                : $t('register.vatHintOther', { example: esempioPiva })
+            }}
+          </p>
         </div>
         <div>
-          <label class="label">Codice fiscale</label>
+          <label class="label">{{ estero ? $t('register.taxCodeForeign') : $t('register.taxCodeIt') }}</label>
           <input v-model="form.codice_fiscale" class="field" />
         </div>
         <div>
-          <label class="label">Email aziendale *</label>
+          <label class="label">{{ $t('register.email') }}</label>
           <input v-model="form.email" type="email" required class="field" />
         </div>
         <div>
-          <label class="label">Telefono</label>
-          <input v-model="form.telefono" class="field" />
+          <label class="label">{{ $t('register.phone') }}</label>
+          <input v-model="form.telefono" type="tel" class="field" :placeholder="estero ? '+49 711 123456' : ''" />
+          <p v-if="estero" class="mt-1 text-xs text-zinc-500">{{ $t('register.phoneHint') }}</p>
         </div>
         <div>
-          <label class="label">Password * (min. 8 caratteri)</label>
+          <label class="label">{{ $t('register.password') }}</label>
           <input
             v-model="form.password"
             type="password"
@@ -108,7 +145,7 @@ async function submit() {
           />
         </div>
         <div>
-          <label class="label">Conferma password *</label>
+          <label class="label">{{ $t('register.passwordConfirm') }}</label>
           <input
             v-model="form.password_confirmation"
             type="password"
@@ -118,71 +155,72 @@ async function submit() {
             class="field"
           />
         </div>
-        <div>
-          <label class="label">PEC {{ form.codice_sdi ? '' : '*' }}</label>
-          <input v-model="form.pec" type="email" :required="!form.codice_sdi" class="field" />
-        </div>
-        <div>
-          <label class="label">Codice SDI {{ form.pec ? '' : '*' }}</label>
-          <input
-            v-model="form.codice_sdi"
-            :required="!form.pec"
-            maxlength="7"
-            pattern="[A-Za-z0-9]{6,7}"
-            title="6 o 7 caratteri (lettere e numeri)"
-            class="field uppercase"
-          />
-        </div>
-        <p class="-mt-2 text-xs text-zinc-500 sm:col-span-2">
-          Per la fatturazione elettronica inserisci almeno uno tra PEC e Codice SDI.
-        </p>
+
+        <!-- fatturazione elettronica italiana: solo per le aziende con sede in Italia -->
+        <template v-if="italia">
+          <div>
+            <label class="label">{{ $t('register.pec') }} {{ form.codice_sdi ? '' : '*' }}</label>
+            <input v-model="form.pec" type="email" :required="!form.codice_sdi" class="field" />
+          </div>
+          <div>
+            <label class="label">{{ $t('register.sdi') }} {{ form.pec ? '' : '*' }}</label>
+            <input
+              v-model="form.codice_sdi"
+              :required="!form.pec"
+              maxlength="7"
+              pattern="[A-Za-z0-9]{6,7}"
+              :title="$t('register.sdiTitle')"
+              class="field uppercase"
+            />
+          </div>
+          <p class="-mt-2 text-xs text-zinc-500 sm:col-span-2">{{ $t('register.einvoiceHint') }}</p>
+        </template>
+
         <div class="sm:col-span-2">
-          <label class="label">Indirizzo sede *</label>
+          <label class="label">{{ $t('register.address') }}</label>
           <input v-model="form.indirizzo" required class="field" />
         </div>
         <div>
-          <label class="label">CAP *</label>
+          <label class="label">{{ estero ? $t('register.zipForeign') : $t('register.zip') }}</label>
           <input v-model="form.cap" required class="field" />
         </div>
         <div>
-          <label class="label">Città *</label>
+          <label class="label">{{ $t('register.city') }}</label>
           <input v-model="form.citta" required class="field" />
         </div>
         <div>
-          <label class="label">Provincia *</label>
-          <input v-model="form.provincia" required maxlength="4" class="field" />
+          <label class="label">{{ estero ? $t('register.provinceForeign') : $t('register.provinceIt') }}</label>
+          <input v-model="form.provincia" :required="italia" :maxlength="italia ? 4 : 60" class="field" />
         </div>
         <div>
-          <label class="label">Codice agente (se noto)</label>
+          <label class="label">{{ $t('register.agentCode') }}</label>
           <input v-model="form.agente_codice" class="field" />
         </div>
         <div class="sm:col-span-2">
-          <label class="label">Documenti (visura, doc. identità…)</label>
-          <input
-            type="file"
-            multiple
-            accept=".pdf,.jpg,.jpeg,.png"
-            class="field"
-            @change="onFiles"
-          />
+          <label class="label">{{ $t('register.documents') }}</label>
+          <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" class="field" @change="onFiles" />
         </div>
 
         <label class="flex items-start gap-3 rounded-lg bg-zinc-50 px-3 py-3 text-sm sm:col-span-2">
           <input v-model="accettoPrivacy" type="checkbox" required class="mt-0.5 size-4 shrink-0 accent-black" />
           <span>
-            Dichiaro di aver letto e accetto l’<RouterLink to="/privacy" target="_blank" class="font-semibold underline"
-              >informativa sulla privacy</RouterLink
-            >
-            e le <RouterLink to="/condizioni" target="_blank" class="font-semibold underline">condizioni d’uso del
-            portale</RouterLink>. <span class="text-zinc-500">*</span>
+            <i18n-t keypath="register.acceptPrivacy" tag="span">
+              <template #privacy>
+                <RouterLink to="/privacy" target="_blank" class="font-semibold underline">{{ $t('register.privacyLink') }}</RouterLink>
+              </template>
+              <template #terms>
+                <RouterLink to="/condizioni" target="_blank" class="font-semibold underline">{{ $t('register.termsLink') }}</RouterLink>
+              </template>
+            </i18n-t>
+            <span class="text-zinc-500"> *</span>
           </span>
         </label>
 
         <label class="flex items-start gap-3 rounded-lg bg-zinc-50 px-3 py-3 text-sm sm:col-span-2">
           <input v-model="accettoComunicazioni" type="checkbox" required class="mt-0.5 size-4 shrink-0 accent-black" />
           <span>
-            Acconsento a ricevere comunicazioni commerciali e promemoria (per esempio sui carrelli lasciati in sospeso) via email.
-            <span class="text-zinc-500">Posso annullare l’iscrizione in qualsiasi momento dal link in ogni email. *</span>
+            {{ $t('register.acceptComms') }}
+            <span class="text-zinc-500">{{ $t('register.acceptCommsNote') }}</span>
           </span>
         </label>
 
@@ -192,9 +230,9 @@ async function submit() {
 
         <div class="flex items-center gap-3 sm:col-span-2">
           <button class="btn-primary" :disabled="loading">
-            {{ loading ? 'Invio…' : 'Invia registrazione' }}
+            {{ loading ? $t('common.sending') : $t('register.submit') }}
           </button>
-          <RouterLink to="/login" class="btn-link">Sei già registrato? Accedi</RouterLink>
+          <RouterLink to="/login" class="btn-link">{{ $t('register.alreadyRegistered') }}</RouterLink>
         </div>
       </form>
     </div>

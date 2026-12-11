@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { api } from '@/lib/api'
+import { t, te } from '@/i18n'
 
 const state = reactive({
   config: {
@@ -16,12 +17,6 @@ const state = reactive({
   loaded: false,
 })
 
-const PAYMENT_LABELS = {
-  stripe: 'Carta di credito',
-  bonifico: 'Bonifico bancario',
-  contrassegno: 'Contrassegno',
-  rimessa: 'Rimessa diretta',
-}
 
 export function useConfig() {
   async function load() {
@@ -34,8 +29,9 @@ export function useConfig() {
     state.loaded = true
   }
 
+  // etichetta del metodo di pagamento nella lingua scelta (payment.* in i18n); un codice sconosciuto resta com'è
   function paymentLabel(code) {
-    return PAYMENT_LABELS[code] ?? code
+    return te(`payment.${code}`) ? t(`payment.${code}`) : code
   }
 
   return { state, config: state.config, filters: state.filters, load, paymentLabel }

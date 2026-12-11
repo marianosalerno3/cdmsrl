@@ -33,7 +33,7 @@ class Cliente extends Authenticatable
         'ragione_sociale', 'nome', 'cognome', 'email', 'password', 'telefono',
         'stato_richiesta', 'approvato_at', 'privacy_accettata_at', 'privacy_versione', 'consenso_comunicazioni_at', 'consenso_comunicazioni_revocato_at', 'partita_iva', 'codice_fiscale', 'codice_sdi', 'pec',
         'tipo_listino', 'attivo', 'contrassegno_abilitato',
-        'indirizzo', 'cap', 'citta', 'provincia', 'nazione',
+        'indirizzo', 'cap', 'citta', 'provincia', 'nazione', 'lingua', 'iva_perc',
         'criterio_sconto', 'zona', 'nazione_erp', 'tipologia_fe', 'tipologia_codice_fe',
         'documenti', 'sincronizzato_erp_at',
     ];
@@ -51,6 +51,7 @@ class Cliente extends Authenticatable
             'consenso_comunicazioni_at' => 'datetime',
             'consenso_comunicazioni_revocato_at' => 'datetime',
             'tipo_listino' => ListinoTipo::class,
+            'iva_perc' => 'float',
             'attivo' => 'boolean',
             'contrassegno_abilitato' => 'boolean',
             'documenti' => 'array',
@@ -67,7 +68,7 @@ class Cliente extends Authenticatable
                 $cliente->forceFill(['approvato_at' => now()])->saveQuietly();
 
                 if (filled($cliente->email)) {
-                    Mail::to($cliente->email)->queue(new ClienteApprovatoMail($cliente));
+                    Mail::to($cliente->email)->locale($cliente->linguaPortale())->queue(new ClienteApprovatoMail($cliente));
                 }
             }
         });
@@ -79,6 +80,31 @@ class Cliente extends Authenticatable
         return filled($this->password)
             && $this->attivo
             && $this->stato_richiesta === RichiestaStato::Approvato;
+    }
+
+    /** Sede fuori dall'Italia (la nazione vuota vale Italia: anagrafiche vecchie o importate da ERP). */
+    public function isEstero(): bool
+    {
+        return strtoupper((string) ($this->nazione ?: 'IT')) !== 'IT';
+    }
+
+    /** Indirizzo su una riga: "Via Roma 1, 80100 Napoli (NA)"; per l'estero senza provincia e con la sigla del paese in fondo. */
+    public function indirizzoCompleto(): string
+    {
+        $localita = trim("{$this->cap} {$this->citta}");
+        $provincia = filled($this->provincia) ? " ({$this->provincia})" : '';
+
+        return implode(', ', array_filter([
+            $this->indirizzo,
+            trim($localita.$provincia),
+            $this->isEstero() ? strtoupper((string) $this->nazione) : null,
+        ]));
+    }
+
+    /** Lingua delle email e dei documenti destinati al cliente: it | en. */
+    public function linguaPortale(): string
+    {
+        return in_array($this->lingua, ['it', 'en'], true) ? $this->lingua : 'it';
     }
 
     /** Ha dato il consenso alle comunicazioni commerciali e non lo ha poi revocato. */

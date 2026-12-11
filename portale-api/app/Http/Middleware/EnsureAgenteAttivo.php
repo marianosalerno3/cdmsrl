@@ -14,7 +14,7 @@ class EnsureAgenteAttivo
         $user = $request->user();
 
         if (! $user instanceof Agente || ! $user->attivo) {
-            return response()->json(['message' => 'Account agente non attivo.'], 403);
+            return response()->json(['message' => __('Account agente non attivo.')], 403);
         }
 
         return $next($request);

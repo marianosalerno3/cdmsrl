@@ -1,5 +1,6 @@
 import { reactive, computed } from 'vue'
 import { useConfig } from '@/stores/config'
+import { useCustomer } from '@/stores/customer'
 import { api } from '@/lib/api'
 
 /**
@@ -72,6 +73,8 @@ async function restoreFromServer(clienteId) {
 
 export function useCart() {
   const { config } = useConfig()
+  // il cliente selezionato decide IVA e spedizione (un cliente estero ha la sua IVA e la spedizione da concordare)
+  const { selected } = useCustomer()
 
   const count = computed(() => state.items.length)
   const totalPieces = computed(() => state.items.reduce((s, i) => s + i.quantita, 0))
@@ -86,16 +89,22 @@ export function useCart() {
   const sommaRighe = (righe) => round2(righe.reduce((s, i) => s + i.prezzo * i.quantita, 0))
   const subtotalPronto = computed(() => sommaRighe(righePronto.value))
   const subtotalProgrammato = computed(() => sommaRighe(righeProgrammate.value))
-  // pronto: fissa fino alla soglia, da soglia in su % sul totale merce; programmato: da definire col commerciale
+  // cliente con sede fuori dall'Italia: spedizione da concordare (0 a carrello) e niente pagamento con carta
+  const estero = computed(() => !!selected.value?.estero)
+  // pronto: fissa fino alla soglia, da soglia in su % sul totale merce; programmato ed estero: da definire col commerciale
   const shipping = computed(() => {
-    if (!righePronto.value.length) return 0
+    if (!righePronto.value.length || estero.value) return 0
     const soglia = Number(config.spedizione_pronto_soglia ?? 300)
     const fissa = Number(config.spedizione_pronto_fissa ?? 10)
     if (subtotalPronto.value < soglia) return fissa
     // percentuale arrotondata per eccesso all'euro, mai sotto la spesa fissa (stessa regola dell'API)
     return Math.max(fissa, Math.ceil(round2((subtotalPronto.value * Number(config.spedizione_pronto_perc ?? 3)) / 100)))
   })
-  const vatRate = computed(() => Number(config.vat ?? 22))
+  // aliquota del cliente (es. 0% per un cliente estero in reverse charge), altrimenti quella standard
+  const vatRate = computed(() => {
+    const own = selected.value?.iva_perc
+    return own != null && own !== '' ? Number(own) : Number(config.vat ?? 22)
+  })
   const vatAmount = computed(() => round2(((subtotal.value + shipping.value) * vatRate.value) / 100))
   const total = computed(() => round2(subtotal.value + shipping.value + vatAmount.value))
   const belowMinimum = computed(
@@ -155,6 +164,7 @@ export function useCart() {
     totalPieces,
     subtotal,
     shipping,
+    estero,
     righePronto,
     righeProgrammate,
     subtotalPronto,
