@@ -171,6 +171,36 @@ class ClientiEsteriETest extends TestCase
             ->assertJsonPath('data.iva_perc', 22);
     }
 
+    public function test_l_agente_propone_un_cliente_estero_con_paese_e_lingua(): void
+    {
+        $agente = Agente::create([
+            'codice_agente' => 'A902', 'nome' => 'Agente', 'email' => 'ag-estero@example.test',
+            'password' => 'password-agente', 'listino_default' => ListinoTipo::Standard, 'attivo' => true,
+        ]);
+
+        $this->actingAs($agente, 'sanctum')->postJson('/api/clients', [
+            'ragione_sociale' => 'Test USA Inc', 'partita_iva' => '123456789', 'email' => 'usa@example.test',
+            'nazione' => 'US', 'lingua' => 'en', 'provincia' => 'California',
+        ])->assertCreated();
+
+        $c = Cliente::where('email', 'usa@example.test')->firstOrFail();
+        $this->assertSame('US', $c->nazione);
+        $this->assertSame('en', $c->lingua);
+        $this->assertSame('California', $c->provincia); // stato per esteso: oltre le 4 lettere della sigla italiana
+        $this->assertSame(RichiestaStato::InAttesa, $c->stato_richiesta);
+
+        // senza lingua o paese: italiano, Italia
+        $this->actingAs($agente, 'sanctum')->postJson('/api/clients', [
+            'ragione_sociale' => 'Boutique Srl', 'partita_iva' => '12345678901', 'email' => 'it-agente@example.test',
+        ])->assertCreated();
+        $it = Cliente::where('email', 'it-agente@example.test')->firstOrFail();
+        $this->assertSame(['IT', 'it'], [$it->nazione, $it->lingua]);
+
+        $this->actingAs($agente, 'sanctum')->postJson('/api/clients', [
+            'ragione_sociale' => 'X', 'partita_iva' => '1', 'email' => 'x@example.test', 'lingua' => 'fr',
+        ])->assertStatus(422)->assertJsonValidationErrors(['lingua']);
+    }
+
     public function test_l_elenco_clienti_dell_app_espone_paese_iva_e_se_e_estero(): void
     {
         $cliente = $this->clienteEstero();

@@ -115,6 +115,8 @@ export default {
     privacyNote: 'Please let the customer know that their data is processed as described in the {privacy}.',
     privacyLink: 'privacy notice',
     country: 'Country',
+    language: 'Customer language',
+    languageHint: "The customer's emails and documents will use this language.",
     company: 'Company name *',
     vat: 'VAT number *',
     taxCode: 'Tax code',

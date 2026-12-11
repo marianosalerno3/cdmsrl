@@ -91,11 +91,13 @@ class AgentController extends Controller
             'citta' => ['nullable', 'string', 'max:120'],
             'provincia' => ['nullable', 'string', 'max:60'],
             'nazione' => ['nullable', 'string', Rule::in(config('paesi.elenco'))],
+            'lingua' => ['nullable', 'string', 'in:it,en'], // lingua di email e documenti del cliente
         ]);
 
         $cliente = $request->user()->clienti()->create([
             ...$data,
             'nazione' => strtoupper($data['nazione'] ?? 'IT') ?: 'IT',
+            'lingua' => $data['lingua'] ?? 'it',
             'tipo' => 'b2b',
             'stato_richiesta' => RichiestaStato::InAttesa,
             'attivo' => false,

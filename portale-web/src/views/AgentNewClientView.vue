@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api, errorMessage } from '@/lib/api'
@@ -12,6 +12,7 @@ const { load: reloadCustomers } = useCustomer()
 
 const form = ref({
   nazione: 'IT',
+  lingua: 'it',
   ragione_sociale: '',
   partita_iva: '',
   codice_fiscale: '',
@@ -25,6 +26,14 @@ const form = ref({
 const loading = ref(false)
 const error = ref('')
 const done = ref(false)
+
+// la lingua delle email e dei documenti del cliente: italiano per l'Italia, inglese per gli altri paesi (modificabile)
+watch(
+  () => form.value.nazione,
+  (n) => {
+    form.value.lingua = n && n !== 'IT' ? 'en' : 'it'
+  },
+)
 
 async function submit() {
   error.value = ''
@@ -65,6 +74,14 @@ async function submit() {
       <form class="mt-6 grid gap-4 sm:grid-cols-2" @submit.prevent="submit">
         <div class="sm:col-span-2">
           <CountrySelect v-model="form.nazione" :label="$t('agentNew.country')" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="label">{{ $t('agentNew.language') }}</label>
+          <select v-model="form.lingua" class="field">
+            <option value="it">{{ $t('lang.it') }}</option>
+            <option value="en">{{ $t('lang.en') }}</option>
+          </select>
+          <p class="mt-1 text-xs text-zinc-500">{{ $t('agentNew.languageHint') }}</p>
         </div>
         <div class="sm:col-span-2">
           <label class="label">{{ $t('agentNew.company') }}</label>

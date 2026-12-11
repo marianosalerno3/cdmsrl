@@ -116,6 +116,8 @@ export default {
     privacyNote: "Informa il cliente che i suoi dati sono trattati come descritto nell'{privacy}.",
     privacyLink: 'informativa sulla privacy',
     country: 'Paese',
+    language: 'Lingua del cliente',
+    languageHint: 'Le email e i documenti destinati al cliente useranno questa lingua.',
     company: 'Ragione sociale *',
     vat: 'Partita IVA / VAT number *',
     taxCode: 'Codice fiscale',
