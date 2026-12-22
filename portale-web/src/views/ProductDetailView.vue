@@ -115,7 +115,7 @@ onMounted(async () => {
 
       <div v-if="selected">
         <h2 class="mb-2 text-lg font-bold">{{ $t('product.details') }}</h2>
-        <SizeColorMatrix :product="product" :variants="product.varianti" @add="onAdd" />
+        <SizeColorMatrix :product="product" :variants="product.varianti" :cart-items="cart.state.items" @add="onAdd" />
       </div>
     </template>
   </div>

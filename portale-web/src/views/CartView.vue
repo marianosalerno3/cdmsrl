@@ -25,6 +25,7 @@ const note = ref('')
 const indirizzo = ref('')
 const submitting = ref(false)
 const error = ref('')
+const stockErrors = ref({})
 const success = ref(null) // ordini creati (pronto e/o programmato)
 
 // carrello diviso in pronto consegna e programmato: sono due ordini distinti
@@ -62,6 +63,7 @@ const shippingDaConcordare = computed(() => !cart.righePronto.value.length || ca
 
 async function conferma() {
   error.value = ''
+  stockErrors.value = {}
   submitting.value = true
   try {
     const payload = cart.toOrderPayload({
@@ -89,11 +91,33 @@ async function conferma() {
     cart.clear()
     success.value = ordini
   } catch (e) {
-    error.value = errorMessage(e, t('cart.sendFailed'))
+    const errors = e.response?.data?.errors ?? {}
+    for (const i of cart.state.items) {
+      const message = errors[`disponibilita.${i.varianteId}`]?.[0]
+      if (message) stockErrors.value[i.varianteId] = message
+    }
+    if (!Object.keys(stockErrors.value).length) error.value = errorMessage(e, t('cart.sendFailed'))
   } finally {
     submitting.value = false
   }
 }
+
+function changeQuantity(id, quantity) {
+  // Lascia svuotare il campo durante la correzione senza cancellare la riga.
+  if (!Number.isInteger(quantity) || quantity < 1) return
+  cart.setQuantity(id, quantity)
+  delete stockErrors.value[id]
+}
+
+function removeLine(id) {
+  cart.removeLine(id)
+  delete stockErrors.value[id]
+}
+
+watch(
+  () => selected.value?.id,
+  () => { stockErrors.value = {} },
+)
 
 // ritorno da Stripe: ?stripe=success&order=<id>&session_id=<sid>
 onMounted(async () => {
@@ -189,16 +213,21 @@ onMounted(async () => {
               <p class="text-xs text-zinc-500">
                 {{ i.codice }} · {{ i.taglia }} / {{ tColor(i.colore) }} · {{ money(i.prezzo) }}
               </p>
+              <p v-if="stockErrors[i.varianteId]" class="mt-1 break-words text-xs font-medium text-red-700">
+                {{ stockErrors[i.varianteId] }}
+              </p>
             </div>
             <input
               type="number"
               min="1"
               class="field !w-16 !px-2 !py-1.5 text-center"
               :value="i.quantita"
-              @input="cart.setQuantity(i.varianteId, Number($event.target.value))"
+              :aria-invalid="!!stockErrors[i.varianteId]"
+              @input="changeQuantity(i.varianteId, $event.target.valueAsNumber)"
+              @blur="$event.target.value = i.quantita"
             />
             <span class="w-20 text-right font-semibold">{{ money(i.prezzo * i.quantita) }}</span>
-            <button class="btn-link !text-red-500" @click="cart.removeLine(i.varianteId)">✕</button>
+            <button class="btn-link !text-red-500" @click="removeLine(i.varianteId)">✕</button>
           </div>
         </div>
 
@@ -264,6 +293,9 @@ onMounted(async () => {
           </p>
         </div>
 
+        <p v-if="Object.keys(stockErrors).length" role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {{ $t('cart.stockChanged') }}
+        </p>
         <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
 
         <button class="btn-primary w-full" :disabled="!canSubmit || submitting" @click="conferma">

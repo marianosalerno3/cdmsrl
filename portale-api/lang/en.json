@@ -1,6 +1,8 @@
 {
     "Il pagamento in contrassegno non è abilitato per il tuo account.": "Cash on delivery is not enabled for your account.",
     "Cliente non nel portafoglio agente.": "This customer is not in the agent's portfolio.",
+    "Variante non più disponibile. Rimuovila dal carrello.": "This variant is no longer available. Remove it from your cart.",
+    ":articolo — pezzi richiesti: :richiesti, disponibili: :disponibili.": ":articolo — units requested: :richiesti, available: :disponibili.",
     "Ordini inviati con successo!": "Orders sent successfully!",
     "Ordine inviato con successo!": "Order sent successfully!",
     "Ordine già pagato, non modificabile.": "This order has already been paid and cannot be changed.",

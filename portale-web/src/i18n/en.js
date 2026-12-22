@@ -200,6 +200,7 @@ export default {
     details: 'Size / colour details',
     colorSize: 'Colour \\ Size',
     soldOut: 'Sold out',
+    allInCart: 'Already in cart',
     pieces: 'pcs',
     addToCart: 'Add to cart',
   },
@@ -255,6 +256,7 @@ export default {
     paymentNotConfirmed: 'Payment not confirmed.',
     paymentCancelled: 'Payment cancelled.',
     sendFailed: 'The order could not be sent.',
+    stockChanged: 'No orders were placed. Check the stock levels in red, reduce quantities or remove sold-out items and try again.',
     defaultCustomer: 'Customer',
   },
 }

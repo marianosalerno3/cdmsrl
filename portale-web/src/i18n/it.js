@@ -201,6 +201,7 @@ export default {
     details: 'Dettagli taglie / colori',
     colorSize: 'Colore \\ Taglia',
     soldOut: 'Esaurito',
+    allInCart: 'Già nel carrello',
     pieces: 'pz',
     addToCart: 'Aggiungi al carrello',
   },
@@ -256,6 +257,7 @@ export default {
     paymentNotConfirmed: 'Pagamento non confermato.',
     paymentCancelled: 'Pagamento annullato.',
     sendFailed: 'Invio ordine non riuscito.',
+    stockChanged: 'Nessun ordine inviato. Controlla le disponibilità in rosso, riduci le quantità o rimuovi gli articoli esauriti e riprova.',
     defaultCustomer: 'Cliente',
   },
 }

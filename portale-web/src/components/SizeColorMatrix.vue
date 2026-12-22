@@ -6,6 +6,7 @@ import { tColor } from '@/i18n/dict'
 const props = defineProps({
   product: { type: Object, required: true },
   variants: { type: Array, required: true }, // [{id, sku, taglia, colore, quantita, prezzo}]
+  cartItems: { type: Array, required: true },
 })
 const emit = defineEmits(['add'])
 
@@ -45,9 +46,10 @@ const totaleImporto = computed(() =>
   }, 0),
 )
 
-// sul pronto non si ordina più della giacenza; sulle stagioni programmate si ordina anche senza giacenza
+// Sul pronto si possono aggiungere solo i pezzi che non sono già nel carrello.
+const inCart = computed(() => new Map(props.cartItems.map((i) => [i.varianteId, i.quantita])))
 function maxFor(v) {
-  return props.product.programmata ? 9999 : v.quantita
+  return props.product.programmata ? 9999 : Math.max(0, v.quantita - (inCart.value.get(v.id) ?? 0))
 }
 
 function clampInput(v, max) {
@@ -92,7 +94,9 @@ function aggiungi() {
             <td class="p-3 font-medium">{{ tColor(c) }}</td>
             <td v-for="t in taglie" :key="t" class="p-2 text-center">
               <template v-if="variantOf(c, t)">
-                <span v-if="maxFor(variantOf(c, t)) <= 0" class="text-xs text-zinc-400">{{ $t('product.soldOut') }}</span>
+                <span v-if="maxFor(variantOf(c, t)) <= 0" class="text-xs text-zinc-400">
+                  {{ variantOf(c, t).quantita > 0 ? $t('product.allInCart') : $t('product.soldOut') }}
+                </span>
                 <input
                   v-else
                   type="number"
@@ -100,7 +104,7 @@ function aggiungi() {
                   :max="maxFor(variantOf(c, t))"
                   class="field !w-16 !px-2 !py-1.5 text-center"
                   :value="qty[variantOf(c, t).id] || ''"
-                  :placeholder="product.programmata ? '' : String(variantOf(c, t).quantita)"
+                  :placeholder="product.programmata ? '' : String(maxFor(variantOf(c, t)))"
                   @input="
                     qty[variantOf(c, t).id] = clampInput($event.target.value, maxFor(variantOf(c, t)))
                   "

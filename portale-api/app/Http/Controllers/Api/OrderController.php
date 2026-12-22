@@ -19,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -52,30 +53,57 @@ class OrderController extends Controller
         // pronto consegna e programmato non viaggiano insieme: il carrello diventa uno o due ordini,
         // il pronto con la spedizione calcolata in automatico, il programmato con la spedizione da concordare
         $ordini = DB::transaction(function () use ($request, $agente, $cliente, $listino, $daCliente) {
-            $righeInput = collect($request->validated('righe'));
-            $varianti = VarianteProdotto::with('prodotto.stagione')
-                ->whereIn('id', $righeInput->pluck('variante_id'))
+            // Una sola richiesta di pezzi per variante, anche se compare su più righe.
+            $righeInput = collect($request->validated('righe'))->groupBy('variante_id');
+            $varianti = VarianteProdotto::with(['prodotto', 'taglia', 'colore'])
+                ->whereIn('id', $righeInput->keys())
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
 
             $gruppi = ['pronto' => [], 'programmato' => []];
-            foreach ($righeInput as $r) {
+            $errori = [];
+            foreach ($righeInput as $id => $righeVariante) {
                 /** @var VarianteProdotto $v */
-                $v = $varianti[$r['variante_id']];
+                $v = $varianti->get($id);
+                if (! $v?->prodotto) {
+                    $errori["disponibilita.$id"] = __('Variante non più disponibile. Rimuovila dal carrello.');
+                    continue;
+                }
+
+                $quantita = $righeVariante->sum('quantita');
+                $programmato = $v->prodotto->isProgrammato();
+                if (! $programmato && $quantita > $v->quantita) {
+                    $errori["disponibilita.$id"] = __(':articolo — pezzi richiesti: :richiesti, disponibili: :disponibili.', [
+                        'articolo' => implode(' / ', array_filter([$v->prodotto->codice, $v->taglia?->nome, $v->colore?->nome, $v->sku])),
+                        'richiesti' => $quantita,
+                        'disponibili' => max(0, $v->quantita),
+                    ]);
+                    continue;
+                }
+
                 $prezzo = $this->prices->forVariant($v, $listino);
-                $gruppi[$v->prodotto->isProgrammato() ? 'programmato' : 'pronto'][] = [
+                $gruppi[$programmato ? 'programmato' : 'pronto'][] = [
                     'variante_prodotto_id' => $v->id,
                     'prodotto_codice' => $v->prodotto->codice,
                     'prodotto_nome' => $v->prodotto->nome,
                     'taglia' => $v->taglia?->nome,
                     'colore' => $v->colore?->nome,
                     'sku' => $v->sku,
-                    'quantita' => $r['quantita'],
+                    'quantita' => $quantita,
                     'prezzo_unitario' => $prezzo,
-                    'totale_riga' => round($prezzo * $r['quantita'], 2),
+                    'totale_riga' => round($prezzo * $quantita, 2),
                 ];
-                $v->decrement('quantita', $r['quantita']);
+            }
+
+            if ($errori) {
+                throw ValidationException::withMessages($errori);
+            }
+
+            // Il programmato verrà prodotto in seguito. Solo il pronto impegna il magazzino.
+            foreach ($gruppi['pronto'] as $riga) {
+                $varianti[$riga['variante_prodotto_id']]->decrement('quantita', $riga['quantita']);
             }
 
             $metodoScelto = PaymentMethod::from($request->validated('metodo_pagamento'));
@@ -169,11 +197,15 @@ class OrderController extends Controller
     public function destroy(Request $request, OrdineB2B $ordine): JsonResponse
     {
         $this->authorizeOrder($request, $ordine);
-        abort_if($ordine->isPagato(), 422, __('Ordine già pagato, non annullabile.'));
-
         DB::transaction(function () use ($ordine) {
-            foreach ($ordine->righe as $riga) {
-                $riga->variante?->increment('quantita', $riga->quantita);
+            $ordine = OrdineB2B::lockForUpdate()->findOrFail($ordine->id);
+            abort_if($ordine->isPagato(), 422, __('Ordine già pagato, non annullabile.'));
+
+            // Fa fede il tipo salvato all'acquisto, anche se la collezione è cambiata.
+            if (! $ordine->programmato) {
+                foreach ($ordine->righe()->orderBy('variante_prodotto_id')->get() as $riga) {
+                    $riga->variante?->increment('quantita', $riga->quantita);
+                }
             }
             $ordine->update(['stato' => OrderStatus::Annullato]);
             $ordine->delete();

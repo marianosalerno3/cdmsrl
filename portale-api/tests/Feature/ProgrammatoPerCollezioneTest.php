@@ -112,25 +112,92 @@ class ProgrammatoPerCollezioneTest extends TestCase
         $this->assertSame(0.0, (float) $ordineProgrammato->spese_spedizione); // da concordare col commerciale
         $this->assertSame('bonifico', $ordineProgrammato->metodo_pagamento->value); // il programmato non si paga con carta a carrello
         $this->assertSame(1, $ordineProgrammato->righe()->count());
-        $this->assertSame(8, $programmato->fresh()->quantita);
+        $this->assertSame(2, $ordineProgrammato->righe()->first()->quantita);
+        $this->assertSame(10, $programmato->fresh()->quantita);
         $this->assertSame(9, $pronto->fresh()->quantita);
     }
 
-    public function test_un_carrello_solo_pronto_resta_un_ordine(): void
+    private function cliente(): Cliente
     {
         Mail::fake();
-        $pe27 = Stagione::create(['codice' => 'PE27', 'attiva' => true]);
-        $pronto = $this->variante($pe27, Linea::ClaraG, 'D1');
-        $cliente = Cliente::create([
+
+        return Cliente::create([
             'ragione_sociale' => 'Boutique Verdi Srl', 'partita_iva' => 'IT87654321', 'email' => 'verdi@example.test',
             'password' => 'password-cliente', 'tipo' => 'b2b', 'stato_richiesta' => RichiestaStato::Approvato, 'attivo' => true,
             'tipo_listino' => ListinoTipo::Standard, 'indirizzo' => 'Via Roma 2', 'cap' => '80100', 'citta' => 'Napoli', 'provincia' => 'NA',
         ]);
+    }
 
-        $this->actingAs($cliente, 'sanctum')->postJson('/api/orders', [
-            'metodo_pagamento' => 'bonifico', 'righe' => [['variante_id' => $pronto->id, 'quantita' => 1]],
+    public function test_il_pronto_si_puo_esaurire_e_l_annullamento_ripristina_i_pezzi_una_sola_volta(): void
+    {
+        $pe27 = Stagione::create(['codice' => 'PE27', 'attiva' => true]);
+        $pronto = $this->variante($pe27, Linea::ClaraG, 'D1');
+
+        $res = $this->actingAs($this->cliente(), 'sanctum')->postJson('/api/orders', [
+            'metodo_pagamento' => 'bonifico', 'righe' => [['variante_id' => $pronto->id, 'quantita' => 10]],
         ])->assertCreated()->assertJsonCount(1, 'orders');
 
+        $this->assertSame(0, $pronto->fresh()->quantita);
+        $this->postJson('/api/orders', [
+            'metodo_pagamento' => 'bonifico', 'righe' => [['variante_id' => $pronto->id, 'quantita' => 1]],
+        ], ['X-Locale' => 'en'])->assertUnprocessable()
+            ->assertJson(['errors' => ["disponibilita.$pronto->id" => ['D1 / SKUD1 — units requested: 1, available: 0.']]]);
         $this->assertSame(1, OrdineB2B::count());
+
+        $url = '/api/orders/'.$res->json('data.id');
+        $this->deleteJson($url)->assertOk();
+        $this->deleteJson($url)->assertNotFound();
+        $this->assertSame(10, $pronto->fresh()->quantita);
+    }
+
+    public function test_programmato_senza_giacenza_non_movimenta_il_magazzino_neanche_all_annullamento(): void
+    {
+        $s = Stagione::create(['codice' => 'PE27', 'attiva' => true]);
+        $collezione = Collezione::create(['stagione_id' => $s->id, 'linea' => 'CLARA G', 'programmata' => true]);
+        $v = $this->variante($s, Linea::ClaraG, 'P1');
+        $v->update(['quantita' => 0]);
+
+        $res = $this->actingAs($this->cliente(), 'sanctum')->postJson('/api/orders', [
+            'metodo_pagamento' => 'bonifico', 'righe' => [['variante_id' => $v->id, 'quantita' => 30]],
+        ])->assertCreated()->assertJsonPath('data.programmato', true)->assertJsonPath('data.totale_pezzi', 30);
+        $this->assertSame(0, $v->fresh()->quantita);
+
+        $collezione->update(['programmata' => false]);
+        $v->update(['quantita' => 4]);
+        $this->deleteJson('/api/orders/'.$res->json('data.id'))->assertOk();
+        $this->assertSame(4, $v->fresh()->quantita);
+    }
+
+    public function test_disponibilita_insufficiente_blocca_tutto_il_carrello_e_somma_le_righe_ripetute(): void
+    {
+        $s = Stagione::create(['codice' => 'PE27', 'attiva' => true]);
+        Collezione::create(['stagione_id' => $s->id, 'linea' => 'CLARA G', 'programmata' => true]);
+        $programmato = $this->variante($s, Linea::ClaraG, 'P2');
+        $ok = $this->variante($s, Linea::ClasseDiValentina, 'D2');
+        $a = $this->variante($s, Linea::ClasseDiValentina, 'D3');
+        $b = $this->variante($s, Linea::ClasseDiValentina, 'D4');
+        $b->update(['quantita' => 1]);
+        $cliente = $this->cliente();
+        Mail::fake();
+
+        $res = $this->actingAs($cliente, 'sanctum')->postJson('/api/orders', [
+            'metodo_pagamento' => 'bonifico',
+            'righe' => [
+                ['variante_id' => $programmato->id, 'quantita' => 20],
+                ['variante_id' => $ok->id, 'quantita' => 2],
+                ['variante_id' => $a->id, 'quantita' => 6],
+                ['variante_id' => $a->id, 'quantita' => 5],
+                ['variante_id' => $b->id, 'quantita' => 2],
+            ],
+        ])->assertUnprocessable()->assertJsonCount(2, 'errors');
+        $errori = $res->json('errors');
+        $this->assertStringContainsString('richiesti: 11, disponibili: 10', $errori["disponibilita.$a->id"][0]);
+        $this->assertStringContainsString('richiesti: 2, disponibili: 1', $errori["disponibilita.$b->id"][0]);
+        $this->assertSame(0, OrdineB2B::count());
+        $this->assertSame(10, $programmato->fresh()->quantita);
+        $this->assertSame(10, $ok->fresh()->quantita);
+        $this->assertSame(10, $a->fresh()->quantita);
+        $this->assertSame(1, $b->fresh()->quantita);
+        Mail::assertNothingQueued();
     }
 }
