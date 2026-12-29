@@ -21,8 +21,18 @@ Il flusso principale è **read-only**: `WinMino → portale → Shopify B2C`.
 
 Alla creazione di un nuovo ordine di pronto, ogni riga prenota i pezzi nel portale.
 Il programmato e gli ordini precedenti all'attivazione sono esclusi. La prenotazione
-parte anche per la carta in attesa di incasso. Non scade durante la notte o le chiusure.
-Controllare il pagamento prima della lavorazione e gestire le carte rimaste in sospeso.
+rimane attiva durante la notte e le chiusure per gli ordini confermati e i bonifici.
+
+Per la carta, il pronto è riservato per **30 minuti dalla creazione dell'ordine**.
+Il cliente può riprendere la stessa sessione dalla dashboard senza prolungarne la durata.
+Il commerciale riceve la mail e può registrare il documento solo dopo l'incasso.
+Il programmato dello stesso invio resta indipendente.
+
+Ogni minuto il comando `stripe:controlla-checkout` verifica gli ordini arrivati a scadenza.
+Se nessuna sessione è stata aperta annulla l'ordine. Per una sessione aperta chiede
+a Stripe di chiuderla e libera le righe solo dopo la conferma di scadenza senza incasso.
+Con un pagamento in elaborazione o Stripe irraggiungibile mantiene i pezzi riservati
+e riprova al controllo successivo. Lo storico senza scadenza resta invariato.
 
 1. In **Ordini B2B** filtrare per **Da registrare su WinMino**.
 2. Registrare manualmente il documento in WinMino per tutte le righe e verificare

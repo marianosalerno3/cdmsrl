@@ -21,6 +21,8 @@ function safeParse(v) {
 }
 
 function persist() {
+  if (!state.items.length) state.draftId = null
+  else state.draftId ??= crypto.randomUUID()
   localStorage.setItem('cart_items', JSON.stringify(state.items))
   if (state.draftId) localStorage.setItem('cart_draft_id', state.draftId)
   else localStorage.removeItem('cart_draft_id')
@@ -48,9 +50,10 @@ function syncServer() {
     quantita: Number(i.quantita) || 1,
     programmata: !!i.programmata,
   }))
+  const invio_id = state.draftId
   clearTimeout(syncTimer)
   syncTimer = setTimeout(() => {
-    api.put('/cart', { cliente_id: clienteId, items }).catch(() => {
+    api.put('/cart', { cliente_id: clienteId, invio_id, items }).catch(() => {
       /* non bloccante: il carrello resta comunque nel browser */
     })
   }, 1500)
@@ -62,7 +65,8 @@ async function restoreFromServer(clienteId) {
   try {
     const { data } = await api.get('/cart', { params: { cliente_id: clienteId } })
     const items = data?.data?.items ?? []
-    if (items.length && !state.items.length) {
+    if (items.length && !state.items.length && clienteId === localStorage.getItem('selectedCustomerId')) {
+      state.draftId = data.data.invio_id ?? null
       state.items = items
       persist()
     }
@@ -141,7 +145,8 @@ export function useCart() {
     syncServer()
   }
 
-  function clear() {
+  function clear(submitted = false) {
+    if (submitted) clearTimeout(syncTimer)
     state.items = []
     state.draftId = null
     persist()
@@ -149,7 +154,9 @@ export function useCart() {
 
   /** payload per POST /orders */
   function toOrderPayload({ clienteId, metodoPagamento, note, indirizzo }) {
+    persist()
     return {
+      invio_id: state.draftId,
       cliente_id: clienteId,
       metodo_pagamento: metodoPagamento,
       note_agente: note || null,

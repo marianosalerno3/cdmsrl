@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Agente;
 use App\Models\Carrello;
 use App\Models\Cliente;
+use App\Models\OrdineB2B;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Carrello salvato sul server (uno per cliente).
@@ -22,7 +24,7 @@ class CartController extends Controller
     {
         $carrello = Carrello::where('cliente_id', $this->cliente($request)->id)->first();
 
-        return response()->json(['data' => ['items' => $carrello?->righe ?? []]]);
+        return response()->json(['data' => ['items' => $carrello?->righe ?? [], 'invio_id' => $carrello?->invio_id]]);
     }
 
     public function update(Request $request): JsonResponse
@@ -30,6 +32,7 @@ class CartController extends Controller
         $cliente = $this->cliente($request);
 
         $data = $request->validate([
+            'invio_id' => ['nullable', 'uuid'],
             'items' => ['present', 'array', 'max:300'],
             'items.*.varianteId' => ['required', 'string', 'max:64'],
             'items.*.quantita' => ['required', 'integer', 'min:1', 'max:100000'],
@@ -64,13 +67,22 @@ class CartController extends Controller
 
         $utente = $request->user();
 
-        Carrello::updateOrCreate(['cliente_id' => $cliente->id], [
-            'agente_id' => $utente instanceof Agente ? $utente->id : null,
-            'righe' => $righe,
-            'totale' => round(array_sum(array_map(fn ($r) => $r['prezzo'] * $r['quantita'], $righe)), 2),
-            'aggiornato_at' => now(),
-            'promemoria_inviato_at' => null, // il carrello è cambiato: il promemoria riparte
-        ]);
+        DB::transaction(function () use ($cliente, $utente, $righe, $data) {
+            Cliente::lockForUpdate()->findOrFail($cliente->id);
+            $invio = $data['invio_id'] ?? null;
+            // Un salvataggio ritardato non deve ricreare un carrello già ordinato.
+            if ($invio && OrdineB2B::withTrashed()->where('cliente_id', $cliente->id)->where('invio_id', $invio)->exists()) {
+                return;
+            }
+            Carrello::updateOrCreate(['cliente_id' => $cliente->id], [
+                'invio_id' => $invio,
+                'agente_id' => $utente instanceof Agente ? $utente->id : null,
+                'righe' => $righe,
+                'totale' => round(array_sum(array_map(fn ($r) => $r['prezzo'] * $r['quantita'], $righe)), 2),
+                'aggiornato_at' => now(),
+                'promemoria_inviato_at' => null,
+            ]);
+        });
 
         return response()->json(['data' => ['items' => $righe]]);
     }

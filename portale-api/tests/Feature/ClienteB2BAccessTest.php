@@ -483,6 +483,8 @@ class ClienteB2BAccessTest extends TestCase
         $this->assertNull($ordine->email_conferma_inviata_at);
 
         // pagamento incassato: StripeService chiama questo metodo
+        $this->assertFalse(app(ConfermaOrdineCliente::class)->invia($ordine));
+        $ordine->update(['pagato_at' => now()]);
         $this->assertTrue(app(ConfermaOrdineCliente::class)->invia($ordine));
         Mail::assertQueued(OrdineConfermaMail::class, fn ($m) => $m->hasTo('carta@example.test'));
     }

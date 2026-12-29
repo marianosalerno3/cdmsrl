@@ -2,6 +2,8 @@
 
 use Illuminate\Support\Facades\Schedule;
 
+Schedule::command('stripe:controlla-checkout')->everyMinute()->withoutOverlapping(10)->runInBackground();
+
 // Import prodotti/varianti/prezzi/giacenze da WinMino, poi push verso e-commerce SOLO di ciò che è cambiato
 // (giacenze: push leggero; prodotto nuovo o con dati/prezzi cambiati: push completo).
 Schedule::command('sync:prodotti --push')->hourly()->withoutOverlapping();

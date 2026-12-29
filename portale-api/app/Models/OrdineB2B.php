@@ -20,7 +20,10 @@ class OrdineB2B extends Model
 
     protected $table = 'ordini_b2b';
 
+    protected $hidden = ['invio_id', 'invio_hash', 'stripe_session_id', 'stripe_payment_intent', 'email_backoffice_at'];
+
     protected $fillable = [
+        'invio_id', 'invio_hash', 'pagamento_scade_at',
         'numero', 'agente_id', 'cliente_id',
         'cliente_nome', 'cliente_email', 'cliente_telefono', 'indirizzo_spedizione',
         'stato', 'metodo_pagamento', 'listino_applicato',
@@ -46,6 +49,7 @@ class OrdineB2B extends Model
             'da_cliente' => 'boolean',
             'data_ordine' => 'date',
             'pagato_at' => 'datetime',
+            'pagamento_scade_at' => 'datetime',
             'rimborsato_importo' => 'decimal:2',
             'rimborsato_at' => 'datetime',
             'email_conferma_inviata_at' => 'datetime',
@@ -101,6 +105,12 @@ class OrdineB2B extends Model
     public function isPagato(): bool
     {
         return $this->pagato_at !== null;
+    }
+
+    public function attendeCarta(): bool
+    {
+        return $this->metodo_pagamento === PaymentMethod::Stripe && ! $this->isPagato()
+            && $this->stato !== OrderStatus::Annullato && ! $this->programmato;
     }
 
     public function isRimborsato(): bool

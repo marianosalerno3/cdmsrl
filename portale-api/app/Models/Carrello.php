@@ -13,7 +13,7 @@ class Carrello extends Model
 
     protected $table = 'carrelli';
 
-    protected $fillable = ['cliente_id', 'agente_id', 'righe', 'totale', 'aggiornato_at', 'promemoria_inviato_at'];
+    protected $fillable = ['cliente_id', 'agente_id', 'invio_id', 'righe', 'totale', 'aggiornato_at', 'promemoria_inviato_at'];
 
     protected function casts(): array
     {

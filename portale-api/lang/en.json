@@ -1,4 +1,8 @@
 {
+    "Carrello già inviato. Controlla gli ordini in dashboard.": "This cart has already been submitted. Check your orders on the dashboard.",
+    "Pagamento in corso. Attendi la scadenza della sessione.": "Payment in progress. Wait for the session to expire.",
+    "Questo ordine non è più pagabile.": "Payment is no longer available for this order.",
+    "Il pagamento non corrisponde all’ordine.": "This payment does not match the order.",
     "Il pagamento in contrassegno non è abilitato per il tuo account.": "Cash on delivery is not enabled for your account.",
     "Cliente non nel portafoglio agente.": "This customer is not in the agent's portfolio.",
     "Variante non più disponibile. Rimuovila dal carrello.": "This variant is no longer available. Remove it from your cart.",

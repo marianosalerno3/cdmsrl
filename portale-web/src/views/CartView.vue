@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api, errorMessage } from '@/lib/api'
@@ -27,6 +27,14 @@ const submitting = ref(false)
 const error = ref('')
 const stockErrors = ref({})
 const success = ref(null) // ordini creati (pronto e/o programmato)
+const pending = ref(null)
+const scheduledNumber = ref(null)
+const now = ref(Date.now())
+let timer
+onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
+onUnmounted(() => clearInterval(timer))
+const expired = computed(() => pending.value?.stato === 'annullato' ||
+  !pending.value?.pagamento_scade_at || Date.parse(pending.value.pagamento_scade_at) <= now.value)
 
 // carrello diviso in pronto consegna e programmato: sono due ordini distinti
 const gruppi = computed(() =>
@@ -45,7 +53,7 @@ const metodi = computed(() =>
   (config.metodi_pagamento ?? ['bonifico', 'contrassegno', 'stripe']).filter(
     (m) =>
       (m !== 'contrassegno' || !isCliente.value || selected.value?.contrassegno_abilitato) &&
-      (m !== 'stripe' || !cart.estero.value),
+      (m !== 'stripe' || (!cart.estero.value && cart.righePronto.value.length > 0)),
   ),
 )
 // se cambiando cliente il metodo scelto non è più disponibile, si riparte da "Seleziona…"
@@ -62,6 +70,7 @@ const conIva = computed(() => cart.vatRate.value > 0)
 const shippingDaConcordare = computed(() => !cart.righePronto.value.length || cart.estero.value)
 
 async function conferma() {
+  if (submitting.value || !canSubmit.value) return
   error.value = ''
   stockErrors.value = {}
   submitting.value = true
@@ -76,19 +85,15 @@ async function conferma() {
     const ordini = data.orders ?? [data.data]
     const primo = data.data // il pronto, se c'è: è quello da pagare
 
-    // il programmato non si paga online: resta da concordare col commerciale
-    if (metodo.value === 'stripe' && !primo.programmato) {
-      try {
-        sessionStorage.setItem('ordini_programmati', JSON.stringify(ordini.filter((o) => o.programmato)))
-      } catch {
-        /* non bloccante */
-      }
-      const { data: cs } = await api.post(`/orders/${primo.id}/checkout-session`)
-      window.location.href = cs.url
+    // L'API ha già creato gli ordini, anche se Stripe deve ancora aprirsi.
+    if (cart.state.draftId === payload.invio_id) cart.clear(true)
+    if (primo.metodo_pagamento === 'stripe' && !primo.pagato) {
+      pending.value = primo
+      scheduledNumber.value = ordini.find((o) => o.programmato)?.numero
+      submitting.value = false
+      await riprendi()
       return
     }
-
-    cart.clear()
     success.value = ordini
   } catch (e) {
     const errors = e.response?.data?.errors ?? {}
@@ -119,32 +124,47 @@ watch(
   () => { stockErrors.value = {} },
 )
 
-// ritorno da Stripe: ?stripe=success&order=<id>&session_id=<sid>
+async function riprendi() {
+  if (submitting.value || !pending.value) return
+  submitting.value = true
+  error.value = ''
+  try {
+    const { data } = await api.post(`/orders/${pending.value.id}/checkout-session`)
+    window.location.assign(data.url)
+  } catch (e) {
+    error.value = errorMessage(e, t('cart.paymentNotConfirmed'))
+  } finally {
+    submitting.value = false
+  }
+}
+
+// La dashboard e il ritorno da Stripe recuperano l'ordine originale senza toccare eventuali nuovi acquisti.
 onMounted(async () => {
   const { stripe, order, session_id: sid } = route.query
-  if (stripe === 'success' && order && sid) {
+  if (stripe && typeof order === 'string') {
+    submitting.value = true
     try {
-      const { data } = await api.post(`/orders/${order}/verify-stripe-payment`, { session_id: sid })
-      if (data.paid) {
-        cart.clear()
-        let programmati = []
-        try {
-          programmati = JSON.parse(sessionStorage.getItem('ordini_programmati') || '[]')
-          sessionStorage.removeItem('ordini_programmati')
-        } catch {
-          /* non bloccante */
+      const url = `/orders/${encodeURIComponent(order)}`
+      if (stripe === 'success' && sid) {
+        await api.post(`${url}/verify-stripe-payment`, { session_id: sid })
+      }
+      const { data } = await api.get(url)
+      scheduledNumber.value = data.numero_programmato
+      const pronto = data.data
+      if (pronto.metodo_pagamento === 'stripe') {
+        if (pronto.pagato && pronto.stato !== 'annullato') {
+          success.value = [pronto]
+          if (scheduledNumber.value) success.value.push({ numero: scheduledNumber.value, programmato: true })
+        } else {
+          pending.value = pronto
         }
-        success.value = [data.data, ...programmati]
-      } else {
-        error.value = t('cart.paymentNotConfirmed')
       }
     } catch (e) {
-      error.value = errorMessage(e)
+      error.value = errorMessage(e, t('cart.paymentNotConfirmed'))
+    } finally {
+      submitting.value = false
+      router.replace({ name: 'cart' })
     }
-    router.replace({ name: 'cart' })
-  } else if (stripe === 'cancel') {
-    error.value = t('cart.paymentCancelled')
-    router.replace({ name: 'cart' })
   }
 
   // link "riprendi il carrello" dalle email: ?cliente=<id> seleziona il cliente e rimette il carrello salvato
@@ -163,7 +183,24 @@ onMounted(async () => {
   <div class="mx-auto max-w-3xl space-y-5">
     <h1 class="text-2xl font-bold tracking-tight">{{ $t('cart.title') }}</h1>
 
-    <div v-if="success" class="card p-8 text-center">
+    <div v-if="pending" class="card space-y-4 p-6 text-center">
+      <h2 class="text-xl font-bold">{{ $t(expired ? 'cart.expired' : 'cart.awaitingPayment') }}</h2>
+      <p class="font-semibold">{{ pending.numero }} · {{ money(pending.totale) }}</p>
+      <p v-if="!expired" class="text-sm text-zinc-600">
+        {{ $t('cart.payUntil', { time: new Date(pending.pagamento_scade_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) }}
+      </p>
+      <p v-if="scheduledNumber" class="rounded-lg bg-zinc-100 p-3 text-sm">
+        {{ $t('cart.scheduledSent', { number: scheduledNumber }) }}
+      </p>
+      <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
+      <div class="flex flex-wrap justify-center gap-3">
+        <button v-if="!expired" class="btn-primary" :disabled="submitting" @click="riprendi">
+          {{ submitting ? $t('common.loading') : $t('cart.resumePayment') }}
+        </button>
+        <RouterLink to="/dashboard" class="btn-ghost">{{ $t('cart.goDashboard') }}</RouterLink>
+      </div>
+    </div>
+    <div v-else-if="success" class="card p-8 text-center">
       <h2 class="text-xl font-bold">{{ success.length > 1 ? $t('cart.sentMany') : $t('cart.sentOne') }}</h2>
       <div v-for="o in success" :key="o.id" class="mt-3">
         <p class="font-semibold">{{ o.numero }}{{ o.programmato ? ` · ${$t('cart.scheduledTag')}` : '' }}</p>
@@ -184,6 +221,7 @@ onMounted(async () => {
     </div>
 
     <template v-else>
+      <p v-if="error && !cart.state.items.length" role="alert" class="text-sm text-red-700">{{ error }}</p>
       <EmptyState
         v-if="!cart.state.items.length"
         :title="$t('cart.emptyTitle')"
@@ -222,16 +260,17 @@ onMounted(async () => {
               min="1"
               class="field !w-16 !px-2 !py-1.5 text-center"
               :value="i.quantita"
+              :disabled="submitting"
               :aria-invalid="!!stockErrors[i.varianteId]"
               @input="changeQuantity(i.varianteId, $event.target.valueAsNumber)"
               @blur="$event.target.value = i.quantita"
             />
             <span class="w-20 text-right font-semibold">{{ money(i.prezzo * i.quantita) }}</span>
-            <button class="btn-link !text-red-500" @click="removeLine(i.varianteId)">✕</button>
+            <button class="btn-link !text-red-500" :disabled="submitting" @click="removeLine(i.varianteId)">✕</button>
           </div>
         </div>
 
-        <div class="card space-y-4 p-4">
+        <fieldset :disabled="submitting" class="card space-y-4 p-4">
           <CustomerSelect />
 
           <div class="grid gap-3 sm:grid-cols-2">
@@ -255,7 +294,7 @@ onMounted(async () => {
             <label class="label">{{ $t('cart.notes') }}</label>
             <textarea v-model="note" rows="2" class="field"></textarea>
           </div>
-        </div>
+        </fieldset>
 
         <div class="card space-y-2 p-4 text-sm">
           <div class="flex justify-between"><span>{{ $t('cart.subtotal') }}</span><span>{{ money(cart.subtotal.value) }}</span></div>
@@ -298,6 +337,7 @@ onMounted(async () => {
         </p>
         <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
 
+        <p v-if="metodo === 'stripe'" class="text-sm text-zinc-600">{{ $t('cart.reserveNotice') }}</p>
         <button class="btn-primary w-full" :disabled="!canSubmit || submitting" @click="conferma">
           {{ submitting ? $t('common.sending') : metodo === 'stripe' ? $t('cart.payAndConfirm') : $t('cart.confirm') }}
         </button>

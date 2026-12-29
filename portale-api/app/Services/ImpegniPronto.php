@@ -18,7 +18,7 @@ class ImpegniPronto
     {
         DB::transaction(function () use ($ordine, $documento) {
             $ordine = OrdineB2B::lockForUpdate()->findOrFail($ordine->id);
-            if ($ordine->programmato || $ordine->shopify_order_id || $ordine->stato === OrderStatus::Annullato
+            if ($ordine->programmato || $ordine->shopify_order_id || $ordine->stato === OrderStatus::Annullato || $ordine->attendeCarta()
                 || $ordine->impegno_registrato_at || blank($documento)) {
                 throw ValidationException::withMessages(['documento' => 'Impegno non registrabile per questo ordine.']);
             }

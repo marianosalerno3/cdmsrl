@@ -7,7 +7,6 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreOrderRequest;
-use App\Mail\NuovoOrdineBackofficeMail;
 use App\Models\Carrello;
 use App\Models\Cliente;
 use App\Models\OrdineB2B;
@@ -19,7 +18,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
@@ -54,8 +53,32 @@ class OrderController extends Controller
         // pronto consegna e programmato non viaggiano insieme: il carrello diventa uno o due ordini,
         // il pronto con la spedizione calcolata in automatico, il programmato con la spedizione da concordare
         $ordini = DB::transaction(function () use ($request, $agente, $cliente, $listino, $daCliente) {
-            // Una sola richiesta di pezzi per variante, anche se compare su più righe.
+            // Serializza gli invii e i salvataggi tardivi dello stesso cliente.
+            Cliente::lockForUpdate()->findOrFail($cliente->id);
             $righeInput = collect($request->validated('righe'))->groupBy('variante_id');
+            $invio = $request->validated('invio_id');
+            $hash = hash('sha256', json_encode([
+                $daCliente, $agente?->id, $request->validated('metodo_pagamento'),
+                $request->validated('note_agente'), $request->validated('indirizzo_spedizione'),
+                $righeInput->map->sum('quantita')->sortKeys(),
+            ], JSON_THROW_ON_ERROR));
+            $precedenti = OrdineB2B::withTrashed()->where('cliente_id', $cliente->id);
+            if (! $invio) {
+                // Compatibilità con i carrelli già aperti prima dell'aggiornamento.
+                $invio = (clone $precedenti)->where('invio_hash', $hash)->whereNull('deleted_at')
+                    ->where(fn ($q) => $q->where('created_at', '>=', now()->subSeconds(30))
+                        ->orWhere(fn ($q) => $q->whereNotNull('pagamento_scade_at')
+                            ->whereNull('pagato_at')->where('stato', OrderStatus::Ricevuto)))
+                    ->latest()->value('invio_id') ?? (string) Str::uuid();
+            }
+            $esistenti = $precedenti->where('invio_id', $invio)->orderBy('programmato')->get();
+            if ($esistenti->isNotEmpty()) {
+                abort_if($esistenti->contains(fn ($o) => $o->invio_hash !== $hash || $o->trashed()
+                    || $o->stato === OrderStatus::Annullato), 409, __('Carrello già inviato. Controlla gli ordini in dashboard.'));
+
+                return $esistenti;
+            }
+
             $varianti = VarianteProdotto::with(['prodotto', 'taglia', 'colore'])
                 ->whereIn('id', $righeInput->keys())
                 ->orderBy('id')
@@ -128,6 +151,10 @@ class OrderController extends Controller
                 $totali = $this->prices->totals($righe, $spedizione, $cliente->iva_perc);
 
                 $ordine = OrdineB2B::create([
+                    'invio_id' => $invio,
+                    'invio_hash' => $hash,
+                    'pagamento_scade_at' => $metodo === PaymentMethod::Stripe
+                        ? now()->addMinutes(config('portale.checkout_minutes')) : null,
                     'agente_id' => $agente?->id,
                     'cliente_id' => $cliente->id,
                     'da_cliente' => $daCliente,
@@ -147,24 +174,16 @@ class OrderController extends Controller
                 $ordini->push($ordine);
             }
 
+            Carrello::where('cliente_id', $cliente->id)
+                ->when($request->validated('invio_id'), fn ($q) => $q->where(
+                    fn ($q) => $q->whereNull('invio_id')->orWhere('invio_id', $invio)
+                ))->delete();
+
             return $ordini;
         });
 
-        // l'ordine è partito: il carrello salvato non serve più (e niente promemoria)
-        Carrello::where('cliente_id', $cliente->id)->delete();
-
-        $destinatari = array_filter(array_map('trim', explode(',', (string) config('portale.backoffice_email'))));
-
         foreach ($ordini as $ordine) {
-            // notifica il backoffice CDM (il commerciale carica l'ordine su WinMino)
-            if ($destinatari) {
-                Mail::to($destinatari)->queue(new NuovoOrdineBackofficeMail($ordine));
-            }
-
-            // conferma al cliente subito; con la carta solo quando il pagamento è incassato (vedi StripeService)
-            if ($ordine->metodo_pagamento !== PaymentMethod::Stripe) {
-                app(ConfermaOrdineCliente::class)->invia($ordine);
-            }
+            app(ConfermaOrdineCliente::class)->notifica($ordine);
         }
 
         // `data` è l'ordine da pagare per primo (il pronto, se c'è); `orders` li elenca tutti
@@ -181,7 +200,13 @@ class OrderController extends Controller
     {
         $this->authorizeOrder($request, $ordine);
 
-        return response()->json(['data' => $this->serialize($ordine->load('righe'))]);
+        $programmato = $ordine->invio_id && ! $ordine->programmato
+            ? $request->user()->ordini()->where('cliente_id', $ordine->cliente_id)
+                ->where('invio_id', $ordine->invio_id)->where('programmato', true)
+                ->where('stato', '!=', OrderStatus::Annullato)->value('numero')
+            : null;
+
+        return response()->json(['data' => $this->serialize($ordine->load('righe')), 'numero_programmato' => $programmato]);
     }
 
     public function update(Request $request, OrdineB2B $ordine): JsonResponse
@@ -205,6 +230,7 @@ class OrderController extends Controller
         DB::transaction(function () use ($ordine) {
             $ordine = OrdineB2B::lockForUpdate()->findOrFail($ordine->id);
             abort_if($ordine->isPagato(), 422, __('Ordine già pagato, non annullabile.'));
+            abort_if($ordine->attendeCarta() && $ordine->stripe_session_id, 409, __('Pagamento in corso. Attendi la scadenza della sessione.'));
 
             // La gestione degli impegni è condivisa con il pannello e i rimborsi.
             $ordine->update(['stato' => OrderStatus::Annullato]);
@@ -231,10 +257,7 @@ class OrderController extends Controller
         $this->authorizeOrder($request, $ordine);
         abort_unless($ordine->metodo_pagamento === PaymentMethod::Stripe, 422, __('Metodo di pagamento non Stripe.'));
 
-        $session = $this->stripe->createCheckoutSession($ordine);
-        $ordine->update(['stripe_session_id' => $session->id]);
-
-        return response()->json(['url' => $session->url, 'session_id' => $session->id]);
+        return response()->json($this->stripe->checkout($ordine));
     }
 
     /** POST /api/orders/{ordine}/verify-stripe-payment */
@@ -288,6 +311,7 @@ class OrderController extends Controller
             'totale_pezzi' => $ordine->totale_pezzi,
             'data_ordine' => $ordine->data_ordine?->toDateString(),
             'pagato' => $ordine->isPagato(),
+            'pagamento_scade_at' => $ordine->pagamento_scade_at?->toISOString(),
             'programmato' => (bool) $ordine->programmato,
             'righe' => $ordine->righe->map(fn ($r) => [
                 'prodotto' => $r->prodotto_nome,

@@ -3,6 +3,7 @@
 return [
     // Origin della SPA agenti (redirect Stripe, link nelle email, CORS).
     'spa_url' => env('SPA_URL', 'http://localhost:5173'),
+    'checkout_minutes' => 30,
 
     // Default di business (override runtime da tabella app_config / pannello).
     'business' => [

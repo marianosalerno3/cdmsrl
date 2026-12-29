@@ -16,7 +16,7 @@ class EditOrdineB2B extends EditRecord
     {
         return [
             Actions\ViewAction::make(),
-            Actions\DeleteAction::make()->databaseTransaction(),
+            Actions\DeleteAction::make()->databaseTransaction()->hidden(fn () => $this->record->attendeCarta()),
         ];
     }
 }

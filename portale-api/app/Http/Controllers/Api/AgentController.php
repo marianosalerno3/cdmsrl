@@ -45,6 +45,7 @@ class AgentController extends Controller
             ->when($request->string('season')->toString(), fn ($q, $s) => $q
                 ->whereHas('righe.variante.prodotto.stagione', fn ($q) => $q->where('codice', $s)))
             ->latest('data_ordine')
+            ->latest('created_at')
             ->paginate(20)
             ->withQueryString();
 

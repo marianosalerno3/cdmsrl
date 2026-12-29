@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
+use App\Mail\NuovoOrdineBackofficeMail;
 use App\Mail\OrdineConfermaMail;
 use App\Models\OrdineB2B;
 use Illuminate\Support\Facades\Mail;
@@ -16,9 +18,24 @@ use Illuminate\Support\Facades\Mail;
  */
 class ConfermaOrdineCliente
 {
+    public function notifica(OrdineB2B $ordine): void
+    {
+        if ($ordine->attendeCarta() || $ordine->stato === OrderStatus::Annullato) {
+            return;
+        }
+
+        $destinatari = array_filter(array_map('trim', explode(',', (string) config('portale.backoffice_email'))));
+        // Per lo storico il backoffice era già stato avvisato alla creazione.
+        if ($ordine->invio_id && $destinatari && OrdineB2B::whereKey($ordine->id)->whereNull('email_backoffice_at')
+            ->update(['email_backoffice_at' => now()])) {
+            Mail::to($destinatari)->queue(new NuovoOrdineBackofficeMail($ordine));
+        }
+        $this->invia($ordine);
+    }
+
     public function invia(OrdineB2B $ordine): bool
     {
-        if (blank($ordine->cliente_email)) {
+        if (blank($ordine->cliente_email) || $ordine->attendeCarta() || $ordine->stato === OrderStatus::Annullato) {
             return false;
         }
 

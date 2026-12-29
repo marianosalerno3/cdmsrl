@@ -145,7 +145,12 @@ onMounted(async () => {
               <td class="p-3 font-medium">{{ o.numero }}</td>
               <td class="p-3">{{ o.cliente_nome || o.cliente?.ragione_sociale || '—' }}</td>
               <td class="p-3">
-                <span class="rounded-full bg-dark-glass px-2 py-0.5 text-xs font-medium capitalize">
+                <RouterLink
+                  v-if="o.metodo_pagamento === 'stripe' && !o.pagato_at && o.stato === 'ricevuto' && o.pagamento_scade_at"
+                  class="btn-link"
+                  :to="{ name: 'cart', query: { stripe: 'resume', order: o.id } }"
+                >{{ $t('cart.resumePayment') }}</RouterLink>
+                <span v-else class="rounded-full bg-dark-glass px-2 py-0.5 text-xs font-medium capitalize">
                   {{ hasStatus(o.stato) ? $t(statusKey(o.stato)) : (o.stato || '').replaceAll('_', ' ') }}
                 </span>
               </td>

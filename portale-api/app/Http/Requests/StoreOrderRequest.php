@@ -17,6 +17,7 @@ class StoreOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'invio_id' => ['nullable', 'uuid'],
             // un cliente loggato ordina sempre per sé: cliente_id (se presente) viene ignorato
             'cliente_id' => $this->user() instanceof Cliente
                 ? ['nullable', 'uuid']
