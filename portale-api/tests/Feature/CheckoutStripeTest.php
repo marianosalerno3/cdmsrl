@@ -6,19 +6,25 @@ use App\Enums\Impegno;
 use App\Enums\Linea;
 use App\Enums\OrderStatus;
 use App\Enums\RichiestaStato;
+use App\Filament\Resources\OrdineB2BResource\Pages\ListOrdiniB2B;
 use App\Mail\NuovoOrdineBackofficeMail;
 use App\Mail\OrdineConfermaMail;
+use App\Mail\PagamentoProgrammatoMail;
 use App\Models\Cliente;
 use App\Models\Collezione;
 use App\Models\OrdineB2B;
 use App\Models\Prodotto;
 use App\Models\Stagione;
+use App\Models\User;
 use App\Models\VarianteProdotto;
+use App\Services\ConfermaOrdineCliente;
 use App\Services\ImpegniPronto;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Stripe\ApiRequestor;
 use Stripe\HttpClient\ClientInterface;
 use Tests\TestCase;
@@ -67,7 +73,7 @@ class CheckoutStripeTest extends TestCase
                 $this->create++;
                 $this->assertStringContainsString('Idempotency-Key: b2b-checkout-'.$params['client_reference_id'], implode(' ', $headers));
                 $this->session = [
-                    'object' => 'checkout.session', 'id' => 'cs_test_1', 'url' => 'https://checkout.stripe.test/session',
+                    'object' => 'checkout.session', 'id' => 'cs_test_'.$this->create, 'url' => 'https://checkout.stripe.test/session',
                     'mode' => 'payment', 'status' => 'open', 'payment_status' => 'unpaid',
                     'client_reference_id' => $params['client_reference_id'], 'metadata' => $params['metadata'],
                     'amount_total' => $params['line_items'][0]['price_data']['unit_amount'], 'currency' => 'eur',
@@ -81,7 +87,7 @@ class CheckoutStripeTest extends TestCase
                 $this->session['status'] = 'expired';
             } else {
                 $this->assertSame('get', $method);
-                $this->assertStringEndsWith('/sessions/cs_test_1', $url);
+                $this->assertStringEndsWith('/sessions/'.$this->session['id'], $url);
             }
 
             return [json_encode($this->session), 200, []];
@@ -170,13 +176,112 @@ class CheckoutStripeTest extends TestCase
         Mail::assertNothingQueued();
     }
 
-    public function test_scadenza_libera_solo_il_pronto_anche_con_due_invii_identici(): void
+    private function aggiungiProgrammato(): void
     {
         $s = Stagione::create(['codice' => 'PE27', 'attiva' => true]);
         Collezione::create(['stagione_id' => $s->id, 'linea' => 'CLARA G', 'programmata' => true]);
         $p = Prodotto::create(['codice' => 'PR', 'nome' => 'Programmato', 'prezzo_base' => 100, 'attivo' => true, 'stagione_id' => $s->id, 'linea' => Linea::ClaraG]);
         $v = VarianteProdotto::create(['prodotto_id' => $p->id, 'sku' => 'PR', 'prezzo' => 100, 'quantita' => 0]);
         $this->payload['righe'][] = ['variante_id' => $v->id, 'quantita' => 2];
+    }
+
+    public function test_estero_misto_scade_solo_il_pronto_e_il_commerciale_abilita_il_saldo_una_volta(): void
+    {
+        $cliente = Cliente::firstOrFail();
+        $cliente->update(['nazione' => 'US', 'iva_perc' => 0, 'lingua' => 'en']);
+        $this->actingAs($cliente, 'sanctum');
+        $this->aggiungiProgrammato();
+        $pronto = $this->ordine();
+        $this->assertSame(62000, $this->session['amount_total']);
+        $programmato = OrdineB2B::where('programmato', true)->sole();
+        $this->getJson("/api/orders/$pronto->id")->assertJsonPath('programmato.totale', 220)
+            ->assertJsonPath('programmato.metodo_pagamento', 'stripe');
+        $this->assertNull($programmato->pagamento_scade_at);
+        $this->assertNull($programmato->righe()->first()->impegno);
+        $checkout = "/api/orders/$programmato->id/checkout-session";
+        $this->postJson($checkout)->assertConflict();
+        $this->assertSame(1, $this->create);
+        Mail::assertQueued(NuovoOrdineBackofficeMail::class, 1);
+        Mail::assertQueued(OrdineConfermaMail::class, 1);
+        Mail::assertNotQueued(PagamentoProgrammatoMail::class);
+        $this->travel(31)->minutes();
+        $this->artisan('stripe:controlla-checkout')->assertSuccessful();
+        $this->assertSame(OrderStatus::Annullato, $pronto->fresh()->stato);
+        $this->assertTrue($programmato->fresh()->puoRichiederePagamento());
+        $this->assertSame(10, $this->pronto->fresh()->quantita);
+
+        $admin = User::create(['name' => 'Admin', 'email' => 'admin@example.test', 'password' => 'password-admin', 'is_active' => true]);
+        Filament::setCurrentPanel(Filament::getPanel('access'));
+        Livewire::actingAs($admin)->test(ListOrdiniB2B::class)
+            ->callTableAction('cambia_stato', $programmato, ['stato' => 'spedito'])
+            ->assertHasTableActionErrors(['stato']);
+        $this->assertSame(OrderStatus::Ricevuto, $programmato->fresh()->stato);
+        Livewire::actingAs($admin)->test(ListOrdiniB2B::class)
+            ->callTableAction('richiedi_pagamento', $programmato)
+            ->assertHasNoTableActionErrors();
+        $this->assertTrue($programmato->fresh()->pagabileConCarta());
+        try {
+            app(ConfermaOrdineCliente::class)->richiediPagamento($programmato);
+            $this->fail('Seconda richiesta accettata');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('ordine', $e->errors());
+        }
+        Mail::assertQueued(PagamentoProgrammatoMail::class, 1);
+        Mail::assertQueued(PagamentoProgrammatoMail::class, function ($mail) use ($programmato, $cliente) {
+            $this->assertSame('en', $mail->locale);
+            $this->assertStringContainsString('Pay by card', $mail->render());
+            $this->assertStringContainsString('order='.$programmato->id, $mail->render());
+            return $mail->hasTo($cliente->email);
+        });
+        $altro = $cliente->replicate();
+        $altro->email = 'altro@example.test';
+        $altro->partita_iva = 'DE987654321';
+        $altro->save();
+        $this->actingAs($altro, 'sanctum')->postJson($checkout)->assertForbidden();
+        $this->actingAs($cliente, 'sanctum');
+        $this->getJson('/api/agent/orders')->assertJsonPath('data.0.id', $programmato->id);
+        $this->postJson($checkout)->assertOk()->assertJsonPath('session_id', 'cs_test_2');
+        $this->assertSame(22000, $this->session['amount_total']);
+        $this->paga();
+        $this->webhook()->assertOk();
+        $this->webhook()->assertOk();
+        $this->assertTrue($programmato->fresh()->isPagato());
+        $this->postJson($checkout)->assertConflict();
+        Mail::assertQueued(OrdineConfermaMail::class, 1);
+        $this->assertSame(10, $this->pronto->fresh()->quantita);
+    }
+
+    public function test_solo_programmato_estero_senza_scadenza_e_con_sessione_rinnovabile(): void
+    {
+        $cliente = Cliente::firstOrFail();
+        $cliente->update(['nazione' => 'FR', 'iva_perc' => 22]);
+        $this->payload['righe'] = [];
+        $this->aggiungiProgrammato();
+        $ordine = $this->ordine(false);
+        $this->assertTrue($ordine->puoRichiederePagamento());
+        $this->assertNull($ordine->pagamento_scade_at);
+        $this->assertSame('268.40', $ordine->totale);
+        $checkout = "/api/orders/$ordine->id/checkout-session";
+        $this->postJson($checkout)->assertConflict();
+        $this->assertSame(0, $this->create);
+        $ordine->update(['stato' => OrderStatus::InLavorazione]);
+        app(ConfermaOrdineCliente::class)->richiediPagamento($ordine);
+        $this->postJson($checkout)->assertOk();
+        $this->session['status'] = 'expired';
+        $this->webhook('checkout.session.expired')->assertOk();
+        $this->assertTrue($ordine->fresh()->pagabileConCarta());
+        $this->postJson($checkout)->assertOk()->assertJsonPath('session_id', 'cs_test_2');
+        $this->postJson($checkout)->assertOk()->assertJsonPath('session_id', 'cs_test_2');
+        $this->assertSame(26840, $this->session['amount_total']);
+        $this->paga();
+        $this->postJson("/api/orders/$ordine->id/verify-stripe-payment", ['session_id' => 'cs_test_2'])
+            ->assertOk()->assertJsonPath('paid', true);
+        $this->assertSame(OrderStatus::InLavorazione, $ordine->fresh()->stato);
+    }
+
+    public function test_scadenza_libera_solo_il_pronto_anche_con_due_invii_identici(): void
+    {
+        $this->aggiungiProgrammato();
         $ordine = $this->ordine();
         $programmato = OrdineB2B::where('programmato', true)->firstOrFail();
         $this->postJson('/api/orders', $this->payload)->assertCreated()->assertJsonPath('orders.1.id', $programmato->id);

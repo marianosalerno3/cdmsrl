@@ -38,7 +38,9 @@ class ConfigurazioniSistema extends Page implements HasForms
         'spedizione_pronto_fissa',
         'spedizione_pronto_soglia',
         'spedizione_pronto_perc',
-        'importo_minimo_ordine',
+        'spedizione_estero_fissa',
+        'spedizione_estero_soglia',
+        'spedizione_estero_perc',
         'giorni_evasione_programmati',
         'metodi_pagamento',
         'promemoria_carrello_attivo',
@@ -115,22 +117,29 @@ class ConfigurazioniSistema extends Page implements HasForms
                         TextInput::make('vat')->label('IVA')
                             ->numeric()->minValue(0)->maxValue(100)->suffix('%')->required()
                             ->helperText('Aliquota applicata a merce e spedizione.'),
-                        TextInput::make('importo_minimo_ordine')->label('Importo minimo ordine')
-                            ->numeric()->minValue(0)->prefix('€')->required()
-                            ->helperText('Sul totale merce, IVA esclusa. 0 = nessun minimo.'),
                         TextInput::make('giorni_evasione_programmati')->label('Evasione ordini programmati')
                             ->numeric()->minValue(0)->integer()->suffix('giorni')->required()
                             ->helperText('Giorni indicativi per gli ordini di stagioni programmate.'),
 
-                        TextInput::make('spedizione_pronto_fissa')->label('Spedizione pronto — importo fisso')
+                        TextInput::make('spedizione_pronto_fissa')->label('Pronto Italia — importo fisso')
                             ->numeric()->minValue(0)->prefix('€')->required()
                             ->helperText('Per ordini di pronto sotto la soglia.'),
-                        TextInput::make('spedizione_pronto_soglia')->label('Spedizione pronto — soglia')
+                        TextInput::make('spedizione_pronto_soglia')->label('Pronto Italia — soglia')
                             ->numeric()->minValue(0)->prefix('€')->required()
                             ->helperText('Da questo totale merce in su si applica la percentuale.'),
-                        TextInput::make('spedizione_pronto_perc')->label('Spedizione pronto — percentuale')
+                        TextInput::make('spedizione_pronto_perc')->label('Pronto Italia — percentuale')
                             ->numeric()->minValue(0)->maxValue(100)->suffix('%')->required()
-                            ->helperText('% sul totale merce, oltre la soglia, arrotondata per eccesso all\'euro (15,75 € → 16 €). Gli ordini programmati non hanno spese a carrello.'),
+                            ->helperText('Percentuale arrotondata all’euro superiore. Per il programmato italiano la spedizione è da concordare.'),
+
+                        TextInput::make('spedizione_estero_fissa')->label('Estero — spedizione minima')
+                            ->numeric()->minValue(0)->prefix('€')->required()
+                            ->helperText('Per ogni ordine, pronto e programmato separatamente.'),
+                        TextInput::make('spedizione_estero_soglia')->label('Estero — soglia')
+                            ->numeric()->minValue(0)->prefix('€')->required()
+                            ->helperText('Totale merce per singolo ordine, IVA esclusa.'),
+                        TextInput::make('spedizione_estero_perc')->label('Estero — percentuale')
+                            ->numeric()->minValue(0)->maxValue(100)->suffix('%')->required()
+                            ->helperText('Dalla soglia inclusa, arrotondata all’euro superiore e con il minimo di spedizione.'),
 
                         Toggle::make('sync_clienti_attivo')->label('Import automatico clienti da WinMino')
                             ->helperText('Ogni notte (03:00) importa e aggiorna l\'anagrafica clienti. Spento, i clienti si importano solo a richiesta (sync:clienti --force).'),
@@ -140,7 +149,8 @@ class ConfigurazioniSistema extends Page implements HasForms
                             ->numeric()->minValue(1)->maxValue(168)->integer()->suffix('ore')->required()
                             ->helperText('Ore senza modifiche al carrello prima del promemoria. Una sola volta per carrello.'),
 
-                        CheckboxList::make('metodi_pagamento')->label('Metodi di pagamento offerti')
+                        CheckboxList::make('metodi_pagamento')->label('Metodi di pagamento per i clienti italiani')
+                            ->helperText('Per i clienti con sede fuori dall’Italia è prevista solo la carta tramite Stripe.')
                             ->options([
                                 'stripe' => 'Carta di credito (Stripe)',
                                 'bonifico' => 'Bonifico bancario',

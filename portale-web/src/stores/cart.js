@@ -77,7 +77,7 @@ async function restoreFromServer(clienteId) {
 
 export function useCart() {
   const { config } = useConfig()
-  // il cliente selezionato decide IVA e spedizione (un cliente estero ha la sua IVA e la spedizione da concordare)
+  // IVA e tariffa di spedizione dipendono dal cliente selezionato.
   const { selected } = useCustomer()
 
   const count = computed(() => state.items.length)
@@ -93,27 +93,37 @@ export function useCart() {
   const sommaRighe = (righe) => round2(righe.reduce((s, i) => s + i.prezzo * i.quantita, 0))
   const subtotalPronto = computed(() => sommaRighe(righePronto.value))
   const subtotalProgrammato = computed(() => sommaRighe(righeProgrammate.value))
-  // cliente con sede fuori dall'Italia: spedizione da concordare (0 a carrello) e niente pagamento con carta
+  // La sede del cliente determina la tariffa anche quando ordina un agente.
   const estero = computed(() => !!selected.value?.estero)
-  // pronto: fissa fino alla soglia, da soglia in su % sul totale merce; programmato ed estero: da definire col commerciale
-  const shipping = computed(() => {
-    if (!righePronto.value.length || estero.value) return 0
-    const soglia = Number(config.spedizione_pronto_soglia ?? 300)
-    const fissa = Number(config.spedizione_pronto_fissa ?? 10)
-    if (subtotalPronto.value < soglia) return fissa
-    // percentuale arrotondata per eccesso all'euro, mai sotto la spesa fissa (stessa regola dell'API)
-    return Math.max(fissa, Math.ceil(round2((subtotalPronto.value * Number(config.spedizione_pronto_perc ?? 3)) / 100)))
+  const tariffa = computed(() => {
+    const key = estero.value ? 'spedizione_estero_' : 'spedizione_pronto_'
+    return {
+      fixed: Number(config[key + 'fissa'] ?? (estero.value ? 20 : 10)),
+      threshold: Number(config[key + 'soglia'] ?? 300),
+      perc: Number(config[key + 'perc'] ?? 3),
+    }
   })
+  function costoSpedizione(merce) {
+    const { fixed, threshold, perc } = tariffa.value
+    return merce < threshold ? fixed : Math.max(fixed, Math.ceil(round2((merce * perc) / 100)))
+  }
+  const shippingPronto = computed(() => righePronto.value.length ? costoSpedizione(subtotalPronto.value) : 0)
+  const shippingProgrammato = computed(() => estero.value && programmato.value ? costoSpedizione(subtotalProgrammato.value) : 0)
+  const shipping = computed(() => round2(shippingPronto.value + shippingProgrammato.value))
   // aliquota del cliente (es. 0% per un cliente estero in reverse charge), altrimenti quella standard
   const vatRate = computed(() => {
     const own = selected.value?.iva_perc
     return own != null && own !== '' ? Number(own) : Number(config.vat ?? 22)
   })
-  const vatAmount = computed(() => round2(((subtotal.value + shipping.value) * vatRate.value) / 100))
-  const total = computed(() => round2(subtotal.value + shipping.value + vatAmount.value))
-  const belowMinimum = computed(
-    () => Number(config.importo_minimo_ordine || 0) > 0 && subtotal.value < Number(config.importo_minimo_ordine),
-  )
+  // Ogni ordine arrotonda la propria IVA, come nel calcolo dell'API.
+  function totaleOrdine(merce, spese) {
+    const base = round2(merce + spese)
+    return round2(base + round2((base * vatRate.value) / 100))
+  }
+  const totalPronto = computed(() => totaleOrdine(subtotalPronto.value, shippingPronto.value))
+  const totalProgrammato = computed(() => totaleOrdine(subtotalProgrammato.value, shippingProgrammato.value))
+  const total = computed(() => round2(totalPronto.value + totalProgrammato.value))
+  const vatAmount = computed(() => round2(total.value - subtotal.value - shipping.value))
 
   function addLine(line) {
     const existing = state.items.find((i) => i.varianteId === line.varianteId)
@@ -171,6 +181,11 @@ export function useCart() {
     totalPieces,
     subtotal,
     shipping,
+    tariffa,
+    shippingPronto,
+    shippingProgrammato,
+    totalPronto,
+    totalProgrammato,
     estero,
     righePronto,
     righeProgrammate,
@@ -181,7 +196,6 @@ export function useCart() {
     vatRate,
     vatAmount,
     total,
-    belowMinimum,
     addLine,
     addMany,
     setQuantity,

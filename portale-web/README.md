@@ -74,4 +74,6 @@ src/
   si traducono (vengono dall'ERP). I testi lunghi (privacy, condizioni) hanno un blocco per lingua dentro la vista.
 - **Clienti di altri paesi**: in registrazione si sceglie il paese (elenco da `GET /api/countries`); per l'Italia restano
   PEC/SDI e provincia, per gli altri no. Un cliente estero ha IVA propria (`iva_perc`, decisa dal backoffice),
-  spedizione "da concordare" e solo bonifico: l'elenco clienti dell'API espone `estero` e `iva_perc` e il carrello li usa.
+  spedizione calcolata per singolo ordine e solo pagamento con carta. Il pronto si paga alla conferma.
+  Per il programmato il commerciale abilita il pagamento alla disponibilità e il cliente riceve il link al portale.
+  Il carrello mostra le due cifre separatamente. Nessun minimo d'ordine.

@@ -7,6 +7,7 @@ use App\Enums\RichiestaStato;
 use App\Filament\Resources\ClienteResource\Pages\ListClienti;
 use App\Mail\ClienteApprovatoMail;
 use App\Models\Agente;
+use App\Models\AppConfig;
 use App\Models\Cliente;
 use App\Models\OrdineB2B;
 use App\Models\Prodotto;
@@ -21,7 +22,7 @@ use Tests\TestCase;
 
 /**
  * Portale in due lingue (it/en) e clienti di altri paesi: registrazione senza PEC/SDI, IVA decisa dal backoffice,
- * spedizione da concordare e bonifico, email e PDF nella lingua del cliente.
+ * tariffa estera e carta, email e PDF nella lingua del cliente.
  */
 class ClientiEsteriETest extends TestCase
 {
@@ -138,23 +139,64 @@ class ClientiEsteriETest extends TestCase
         $this->assertCount(27, $r['eu']);
     }
 
-    public function test_ordine_di_un_cliente_estero_usa_la_sua_iva_spedizione_da_concordare_e_bonifico(): void
+    public function test_estero_solo_carta_anche_sotto_il_vecchio_minimo_e_con_carta_disattivata_per_italia(): void
     {
         Mail::fake();
+        AppConfig::put('importo_minimo_ordine', 500);
+        AppConfig::put('metodi_pagamento', ['bonifico']);
         $cliente = $this->clienteEstero();
         $v = $this->variante(100);
+        $this->actingAs($cliente, 'sanctum')->getJson('/api/app-config')
+            ->assertJsonPath('metodi_pagamento', ['stripe'])->assertJsonPath('importo_minimo_ordine', 0);
 
         $this->actingAs($cliente, 'sanctum')->postJson('/api/orders', [
-            'metodo_pagamento' => 'stripe', // la carta non vale per l'estero: diventa bonifico
+            'metodo_pagamento' => 'stripe',
             'righe' => [['variante_id' => $v->id, 'quantita' => 1]],
         ])->assertCreated()
-            ->assertJsonPath('data.spese_spedizione', 0)
+            ->assertJsonPath('data.spese_spedizione', 20)
             ->assertJsonPath('data.iva_perc', 0)
             ->assertJsonPath('data.iva_importo', 0)
-            ->assertJsonPath('data.totale', 100)
-            ->assertJsonPath('data.metodo_pagamento', 'bonifico');
+            ->assertJsonPath('data.totale', 120)
+            ->assertJsonPath('data.metodo_pagamento', 'stripe');
 
         $this->assertSame('Königstraße 1, 70173 Stuttgart, DE', OrdineB2B::firstOrFail()->indirizzo_spedizione);
+    }
+
+    public function test_estero_rifiuta_gli_altri_metodi_anche_per_agente_e_contrassegno_abilitato(): void
+    {
+        Mail::fake();
+        AppConfig::put('metodi_pagamento', ['stripe', 'bonifico', 'rimessa', 'contrassegno']);
+        $agente = Agente::create([
+            'codice_agente' => 'A902', 'nome' => 'Agente', 'email' => 'ag@example.test',
+            'password' => 'password-agente', 'listino_default' => ListinoTipo::Standard, 'attivo' => true,
+        ]);
+        $cliente = $this->clienteEstero(['agente_id' => $agente->id, 'contrassegno_abilitato' => true]);
+        $v = $this->variante();
+        $payload = ['cliente_id' => $cliente->id, 'righe' => [['variante_id' => $v->id, 'quantita' => 1]]];
+        foreach ([$cliente, $agente] as $user) {
+            $this->actingAs($user, 'sanctum');
+            foreach (['bonifico', 'rimessa', 'contrassegno'] as $metodo) {
+                $this->postJson('/api/orders', ['metodo_pagamento' => $metodo] + $payload)
+                    ->assertUnprocessable()->assertJsonValidationErrors('metodo_pagamento');
+            }
+        }
+        $this->assertSame(10, $v->fresh()->quantita);
+        $this->assertDatabaseCount('ordini_b2b', 0);
+        $this->postJson('/api/orders', ['metodo_pagamento' => 'stripe'] + $payload)
+            ->assertCreated()->assertJsonPath('data.metodo_pagamento', 'stripe');
+    }
+
+    public function test_tariffe_estere_per_ordine_con_iva_e_arrotondamento(): void
+    {
+        Mail::fake();
+        $this->actingAs($this->clienteEstero(['iva_perc' => 22]), 'sanctum');
+        foreach ([[1, 20], [299.99, 20], [300, 20], [500, 20], [700.5, 22], [1000, 30]] as [$prezzo, $spese]) {
+            $v = $this->variante($prezzo);
+            $this->postJson('/api/orders', [
+                'metodo_pagamento' => 'stripe', 'righe' => [['variante_id' => $v->id, 'quantita' => 1]],
+            ])->assertCreated()->assertJsonPath('data.spese_spedizione', $spese)
+                ->assertJsonPath('data.iva_importo', fn ($iva) => $iva == round(($prezzo + $spese) * .22, 2));
+        }
     }
 
     public function test_un_cliente_italiano_resta_con_iva_standard_e_spedizione_automatica(): void

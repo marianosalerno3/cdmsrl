@@ -68,7 +68,7 @@
 
     <table class="totali">
         <tr><td>{{ __('Subtotale') }}</td><td class="num">{{ \App\Support\Formato::eur($ordine->subtotale) }}</td></tr>
-        <tr><td>{{ __('Spese spedizione') }}</td><td class="num">@if($ordine->programmato || $ordine->cliente?->isEstero()) {{ __('da definire') }} @else {{ \App\Support\Formato::eur($ordine->spese_spedizione) }} @endif</td></tr>
+        <tr><td>{{ __('Spese spedizione') }}</td><td class="num">@if($ordine->spedizioneDaDefinire()) {{ __('da definire') }} @else {{ \App\Support\Formato::eur($ordine->spese_spedizione) }} @endif</td></tr>
         <tr><td>{{ __('IVA') }} ({{ number_format($ordine->iva_perc, 0) }}%)</td><td class="num">{{ \App\Support\Formato::eur($ordine->iva_importo) }}</td></tr>
         <tr class="grand"><td>{{ __('Totale ordine') }}</td><td class="num">{{ \App\Support\Formato::eur($ordine->totale) }}</td></tr>
     </table>

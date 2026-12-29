@@ -93,7 +93,9 @@ resources/views/pdf/     template PDF ordine
 - Prezzo base = `variante.prezzo` (listino **standard**). Listino cliente/agente
   applica un moltiplicatore (`ListinoTipo::multiplier()`; `plus5` = ×1.05).
 - IVA (default 22%) calcolata su `subtotale + spese_spedizione`.
-- `spese_spedizione` e `importo_minimo_ordine` da `app_config` (pannello).
+- Nessun minimo d'ordine. Per compatibilità `importo_minimo_ordine` vale sempre zero.
+- Per clienti esteri, anche tramite agente, solo carta. Ogni ordine applica la tariffa estera sulla propria merce prima dell'IVA. Sotto 300 € la spedizione è di 20 €. Da 300 € si applica il 3% arrotondato all'euro superiore, con un minimo di 20 €. Le tariffe si modificano in Configurazioni Sistema.
+- Il pronto si paga entro 30 minuti. Il programmato estero mantiene il totale calcolato all'ordine ed è pagabile dal momento in cui il commerciale seleziona **Ordini B2B → Richiedi pagamento**. L'email contiene un link al portale con accesso autenticato. La scadenza della sessione Stripe consente di riprovare senza annullare il programmato.
 - Carrello vincolato al cliente selezionato (enforce lato SPA + validazione ordine).
 
 ## Pannello admin (`/access`)

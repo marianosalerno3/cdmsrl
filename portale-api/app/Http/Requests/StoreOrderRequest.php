@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Models\AppConfig;
+use App\Enums\PaymentMethod;
 use App\Models\Cliente;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -22,8 +22,8 @@ class StoreOrderRequest extends FormRequest
             'cliente_id' => $this->user() instanceof Cliente
                 ? ['nullable', 'uuid']
                 : ['required', 'uuid', 'exists:clienti,id'],
-            // solo i metodi attivi in Configurazioni → Regole commerciali
-            'metodo_pagamento' => ['required', Rule::in(AppConfig::payload()['metodi_pagamento'])],
+            // Il metodo viene verificato sul cliente effettivo sotto lock nell'ordine.
+            'metodo_pagamento' => ['required', 'string', Rule::enum(PaymentMethod::class)],
             'note_agente' => ['nullable', 'string', 'max:2000'],
             'indirizzo_spedizione' => ['nullable', 'string', 'max:500'],
 

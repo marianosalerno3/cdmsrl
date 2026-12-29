@@ -36,19 +36,20 @@ class PriceService
      *  - PRONTO (non programmato): spesa fissa fino alla soglia, oltre (soglia inclusa) una percentuale
      *    sul totale merce dell'ordine (imponibile prima di spedizione e IVA), arrotondata per eccesso all'euro e mai
      *    inferiore alla spesa fissa. Default 10 € fino a 300 €, da 300 € 3% (minimo 10 €).
-     *  - PROGRAMMATO: nessuna spesa a carrello (0): la calcola il commerciale quando evade l'ordine.
-     *  - CLIENTE ESTERO (sede fuori dall'Italia): come il programmato, spedizione da concordare (0 a carrello).
+     *  - PROGRAMMATO ITALIA: il commerciale concorda la spedizione quando evade l'ordine.
+     *  - ESTERO: stessa formula per pronto e programmato, calcolati separatamente con le tariffe estere.
      */
     public function shippingFor(float $subtotale, bool $programmato, bool $estero = false): float
     {
-        // programmato e clienti fuori dall'Italia: la spedizione la concorda il commerciale (le regole sotto valgono per l'Italia)
-        if ($programmato || $estero) {
+        if ($programmato && ! $estero) {
             return 0.0;
         }
 
-        $fissa = (float) AppConfig::get('spedizione_pronto_fissa', 10);
-        $soglia = (float) AppConfig::get('spedizione_pronto_soglia', 300);
-        $perc = (float) AppConfig::get('spedizione_pronto_perc', 3);
+        $config = AppConfig::payload();
+        $prefisso = $estero ? 'spedizione_estero_' : 'spedizione_pronto_';
+        $fissa = $config[$prefisso.'fissa'];
+        $soglia = $config[$prefisso.'soglia'];
+        $perc = $config[$prefisso.'perc'];
 
         if ($subtotale < $soglia) {
             return round($fissa, 2);
@@ -57,11 +58,6 @@ class PriceService
         // la percentuale si arrotonda sempre per eccesso all'euro intero (es. 15,75 € → 16 €) e non scende mai
         // sotto l'importo fisso: così la spesa non diminuisce all'aumentare dell'ordine.
         return max(round($fissa, 2), (float) ceil(round($subtotale * $perc / 100, 2)));
-    }
-
-    public function minOrderAmount(): float
-    {
-        return (float) AppConfig::get('importo_minimo_ordine', (float) env('BIZ_MIN_ORDER_AMOUNT', 0));
     }
 
     /**

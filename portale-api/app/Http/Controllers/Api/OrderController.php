@@ -7,6 +7,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreOrderRequest;
+use App\Models\AppConfig;
 use App\Models\Carrello;
 use App\Models\Cliente;
 use App\Models\OrdineB2B;
@@ -33,28 +34,24 @@ class OrderController extends Controller
         $utente = $request->user();
         $daCliente = $utente instanceof Cliente;
 
-        if ($daCliente) {
-            // il cliente ordina per sé, con il proprio listino; l'ordine è attribuito al suo agente (se ne ha uno)
-            $cliente = $utente;
-            $agente = $cliente->agente;
-            abort_if(
-                $request->validated('metodo_pagamento') === PaymentMethod::Contrassegno->value && ! $cliente->contrassegno_abilitato,
-                422,
-                __('Il pagamento in contrassegno non è abilitato per il tuo account.'),
-            );
-        } else {
-            $agente = $utente;
-            $cliente = Cliente::findOrFail($request->validated('cliente_id'));
-            abort_unless($cliente->agente_id === $agente->id, 403, __('Cliente non nel portafoglio agente.'));
-        }
+        $clienteId = $daCliente ? $utente->id : $request->validated('cliente_id');
 
-        $listino = $cliente->listinoEffettivo();
-
-        // pronto consegna e programmato non viaggiano insieme: il carrello diventa uno o due ordini,
-        // il pronto con la spedizione calcolata in automatico, il programmato con la spedizione da concordare
-        $ordini = DB::transaction(function () use ($request, $agente, $cliente, $listino, $daCliente) {
+        $ordini = DB::transaction(function () use ($request, $utente, $clienteId, $daCliente) {
             // Serializza gli invii e i salvataggi tardivi dello stesso cliente.
-            Cliente::lockForUpdate()->findOrFail($cliente->id);
+            $cliente = Cliente::lockForUpdate()->findOrFail($clienteId);
+            $agente = $daCliente ? $cliente->agente : $utente;
+            abort_unless($daCliente || $cliente->agente_id === $agente->id, 403, __('Cliente non nel portafoglio agente.'));
+            $estero = $cliente->isEstero();
+            $listino = $cliente->listinoEffettivo();
+            $metodoScelto = PaymentMethod::from($request->validated('metodo_pagamento'));
+            if ($estero && $metodoScelto !== PaymentMethod::Stripe) {
+                throw ValidationException::withMessages(['metodo_pagamento' => __('Per i clienti esteri è consentito solo il pagamento con carta.')]);
+            }
+            if (! $estero && ! in_array($metodoScelto->value, AppConfig::payload()['metodi_pagamento'], true)) {
+                throw ValidationException::withMessages(['metodo_pagamento' => __('Metodo di pagamento non disponibile.')]);
+            }
+            abort_if($daCliente && $metodoScelto === PaymentMethod::Contrassegno && ! $cliente->contrassegno_abilitato,
+                422, __('Il pagamento in contrassegno non è abilitato per il tuo account.'));
             $righeInput = collect($request->validated('righe'))->groupBy('variante_id');
             $invio = $request->validated('invio_id');
             $hash = hash('sha256', json_encode([
@@ -134,7 +131,6 @@ class OrderController extends Controller
                 $variante->save();
             }
 
-            $metodoScelto = PaymentMethod::from($request->validated('metodo_pagamento'));
             $ordini = collect();
 
             foreach ($gruppi as $tipo => $righe) {
@@ -142,10 +138,8 @@ class OrderController extends Controller
                     continue;
                 }
                 $programmato = $tipo === 'programmato';
-                $estero = $cliente->isEstero();
-                // il programmato e i clienti fuori dall'Italia non pagano con la carta a carrello (totale e spedizione si
-                // definiscono poi col commerciale): bonifico
-                $metodo = ($programmato || $estero) && $metodoScelto === PaymentMethod::Stripe ? PaymentMethod::Bonifico : $metodoScelto;
+                // Il programmato estero si paga con carta solo quando il commerciale lo rende disponibile.
+                $metodo = $programmato && ! $estero && $metodoScelto === PaymentMethod::Stripe ? PaymentMethod::Bonifico : $metodoScelto;
                 $spedizione = $this->prices->shippingFor(round(collect($righe)->sum('totale_riga'), 2), $programmato, $estero);
                 // IVA del cliente (es. 0% reverse charge, impostata dal backoffice all'approvazione); vuota = aliquota standard
                 $totali = $this->prices->totals($righe, $spedizione, $cliente->iva_perc);
@@ -153,7 +147,7 @@ class OrderController extends Controller
                 $ordine = OrdineB2B::create([
                     'invio_id' => $invio,
                     'invio_hash' => $hash,
-                    'pagamento_scade_at' => $metodo === PaymentMethod::Stripe
+                    'pagamento_scade_at' => ! $programmato && $metodo === PaymentMethod::Stripe
                         ? now()->addMinutes(config('portale.checkout_minutes')) : null,
                     'agente_id' => $agente?->id,
                     'cliente_id' => $cliente->id,
@@ -203,10 +197,14 @@ class OrderController extends Controller
         $programmato = $ordine->invio_id && ! $ordine->programmato
             ? $request->user()->ordini()->where('cliente_id', $ordine->cliente_id)
                 ->where('invio_id', $ordine->invio_id)->where('programmato', true)
-                ->where('stato', '!=', OrderStatus::Annullato)->value('numero')
+                ->where('stato', '!=', OrderStatus::Annullato)->with('righe')->first()
             : null;
 
-        return response()->json(['data' => $this->serialize($ordine->load('righe')), 'numero_programmato' => $programmato]);
+        return response()->json([
+            'data' => $this->serialize($ordine->load('righe')),
+            'numero_programmato' => $programmato?->numero,
+            'programmato' => $programmato ? $this->serialize($programmato) : null,
+        ]);
     }
 
     public function update(Request $request, OrdineB2B $ordine): JsonResponse
@@ -312,6 +310,7 @@ class OrderController extends Controller
             'data_ordine' => $ordine->data_ordine?->toDateString(),
             'pagato' => $ordine->isPagato(),
             'pagamento_scade_at' => $ordine->pagamento_scade_at?->toISOString(),
+            'pagamento_richiesto_at' => $ordine->pagamento_richiesto_at?->toISOString(),
             'programmato' => (bool) $ordine->programmato,
             'righe' => $ordine->righe->map(fn ($r) => [
                 'prodotto' => $r->prodotto_nome,

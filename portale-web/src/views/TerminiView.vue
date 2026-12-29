@@ -44,16 +44,16 @@ const { locale } = useI18n()
           <li>
             The prices shown are those of the price list reserved for you, excluding VAT; VAT and shipping costs are shown
             in the cart before you confirm. For customers based outside Italy, VAT is applied according to the rules in
-            force and shipping costs are agreed with our sales office.
+            force and international shipping is calculated separately for each order.
           </li>
           <li>
             Availability, prices and information may change: an order sent from the portal is a request that is taken on
             and confirmed by our sales office, which will contact you in case of changes.
           </li>
           <li>
-            In the cart, ready-to-ship items and scheduled items are split into separate orders. For ready-to-ship items
-            shipping is calculated automatically; for scheduled items the departure date is shown on the product and
-            shipping costs are agreed with our sales office.
+            Ready-to-ship items and scheduled items are billed as separate orders. Customers based outside Italy pay
+            by card only, at checkout for ready-to-ship items and when scheduled items become available.
+            For customers in Italy, our sales office agrees shipping costs for scheduled orders with you.
           </li>
           <li>Payment, delivery and returns follow the commercial terms agreed with our company.</li>
         </ul>
@@ -115,16 +115,16 @@ const { locale } = useI18n()
           <li>
             I prezzi mostrati sono quelli del listino a te riservato, al netto di IVA; l'IVA e le spese di spedizione
             sono indicate nel carrello prima della conferma. Per i clienti con sede fuori dall'Italia l'IVA è applicata
-            secondo le norme vigenti e le spese di spedizione si concordano con il nostro ufficio commerciale.
+            secondo le norme vigenti e la tariffa estera di spedizione si calcola per ciascun ordine.
           </li>
           <li>
             Disponibilità, prezzi e informazioni possono cambiare: l'ordine inviato dal portale è una richiesta che viene
             presa in carico e confermata dal nostro ufficio commerciale, che ti contatta in caso di variazioni.
           </li>
           <li>
-            Nel carrello i capi pronti consegna e quelli in programma sono separati in ordini distinti. Per quelli pronti
-            la spedizione è calcolata in automatico; per quelli in programma la data di partenza è indicata sul prodotto e
-            le spese di spedizione si concordano con il nostro ufficio commerciale.
+            Pronto consegna e programmato generano ordini separati. I clienti con sede fuori dall’Italia pagano
+            solo con carta, subito per il pronto e alla disponibilità per il programmato. Per i clienti italiani
+            la spedizione del programmato si concorda con il nostro ufficio commerciale.
           </li>
           <li>Pagamento, consegna e resi seguono le condizioni commerciali concordate con la nostra azienda.</li>
         </ul>

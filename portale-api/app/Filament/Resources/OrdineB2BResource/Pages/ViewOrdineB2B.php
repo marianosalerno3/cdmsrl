@@ -46,6 +46,8 @@ class ViewOrdineB2B extends ViewRecord
                 TextEntry::make('listino_applicato')->label('Listino'),
                 TextEntry::make('email_conferma_inviata_at')->label('Email conferma')->dateTime('d/m/Y H:i')->placeholder('non inviata'),
                 TextEntry::make('pagato_at')->label('Pagato il')->dateTime('d/m/Y H:i')->placeholder('non pagato'),
+                TextEntry::make('pagamento_richiesto_at')->label('Richiesta di pagamento')->dateTime('d/m/Y H:i')
+                    ->visible(fn (OrdineB2B $record) => $record->cartaAllaDisponibilita())->placeholder('non ancora inviata'),
                 TextEntry::make('rimborsato_importo')->label('Rimborsato')->money('EUR')->color('danger')
                     ->visible(fn ($record) => $record->isRimborsato())
                     ->suffix(fn ($record) => $record->rimborsato_at ? ' il '.$record->rimborsato_at->format('d/m/Y H:i') : ''),
@@ -59,7 +61,7 @@ class ViewOrdineB2B extends ViewRecord
             Section::make('Totali')->columns(4)->schema([
                 TextEntry::make('subtotale')->money('EUR'),
                 TextEntry::make('spese_spedizione')->money('EUR')
-                    ->formatStateUsing(fn ($state, $record) => $record->programmato ? 'Da definire (ordine programmato)' : '€ '.number_format((float) $state, 2, ',', '.')),
+                    ->formatStateUsing(fn ($state, $record) => $record->spedizioneDaDefinire() ? 'Da definire' : '€ '.number_format((float) $state, 2, ',', '.')),
                 TextEntry::make('iva_importo')->label('IVA')->money('EUR'),
                 TextEntry::make('totale')->money('EUR')->weight('bold')->size('lg'),
                 TextEntry::make('totale_pezzi')->label('Totale pezzi'),

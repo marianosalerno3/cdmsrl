@@ -7,6 +7,10 @@ Il cliente ha inserito da solo un nuovo ordine dal portale. Prendilo in carico e
 Un agente ha inviato un nuovo ordine. Prendilo in carico e caricalo su WinMino.
 @endif
 
+@if ($ordine->puoRichiederePagamento())
+**Programmato estero.** Quando la merce è disponibile usa “Richiedi pagamento” in Ordini B2B. Verifica l’incasso prima di spedire.
+@endif
+
 @component('mail::table')
 | | |
 |---|---|

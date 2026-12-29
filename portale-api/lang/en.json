@@ -1,4 +1,10 @@
 {
+    "Pagamento ordine :numero": "Payment for order :numero",
+    "Il tuo ordine programmato è pronto. Accedi al portale per pagare :importo con carta. Il totale comprende la spedizione e l’eventuale IVA.": "Your scheduled order is ready. Sign in to the portal to pay :importo by card. The total includes shipping and any applicable VAT.",
+    "Paga con carta": "Pay by card",
+    "Pagherai con carta quando l’ordine programmato sarà disponibile. Riceverai un’email con il link al portale.": "You will pay by card when your scheduled order is ready. We will email you a link to the portal.",
+    "Per i clienti esteri è consentito solo il pagamento con carta.": "Customers outside Italy can only pay by card.",
+    "Metodo di pagamento non disponibile.": "Payment method unavailable.",
     "Carrello già inviato. Controlla gli ordini in dashboard.": "This cart has already been submitted. Check your orders on the dashboard.",
     "Pagamento in corso. Attendi la scadenza della sessione.": "Payment in progress. Wait for the session to expire.",
     "Questo ordine non è più pagabile.": "Payment is no longer available for this order.",

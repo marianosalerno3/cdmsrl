@@ -62,8 +62,8 @@ class ClienteResource extends Resource
                 Forms\Components\TextInput::make('provincia')->label('Provincia / stato')->maxLength(60),
                 Forms\Components\Select::make('nazione')->label('Paese')
                     ->options(fn () => collect(config('paesi.elenco'))->mapWithKeys(fn ($c) => [$c => $c])->all())
-                    ->searchable()->default('IT')->required()
-                    ->helperText('Sigla ISO a 2 lettere (IT, DE, FR…). Fuori dall\'Italia: spedizione da concordare, pagamento con bonifico, IVA come sotto.'),
+                    ->searchable()->default('IT')->required()->live()
+                    ->helperText('Fuori dall’Italia si paga solo con carta. La tariffa estera si applica a ciascun ordine.'),
                 Forms\Components\TextInput::make('nazione_erp')->label('Codice nazione WinMino')->maxLength(6)
                     ->helperText('Il codice con cui il paese è censito nel gestionale (serve all\'invio del cliente a WinMino).'),
             ]),
@@ -74,7 +74,8 @@ class ClienteResource extends Resource
                     ->options(ListinoTipo::class)->label('Tipo listino')
                     ->helperText('Override del listino agente. Vuoto = usa quello dell\'agente.'),
                 Forms\Components\Toggle::make('attivo')->default(true),
-                Forms\Components\Toggle::make('contrassegno_abilitato')->label('Contrassegno abilitato'),
+                Forms\Components\Toggle::make('contrassegno_abilitato')->label('Contrassegno abilitato')
+                    ->hidden(fn (Forms\Get $get) => ($get('nazione') ?: 'IT') !== 'IT'),
                 Forms\Components\Select::make('lingua')->label('Lingua del cliente')
                     ->options(['it' => 'Italiano', 'en' => 'English'])->default('it')->required()
                     ->helperText('Lingua delle email e dei documenti che riceve. La cambia da solo scegliendo la lingua nel portale.'),
@@ -120,7 +121,8 @@ class ClienteResource extends Resource
                     ->state(fn (Cliente $r) => $r->haConsensoComunicazioni())->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\IconColumn::make('accesso')->label('Accesso portale')->boolean()
                     ->state(fn (Cliente $r) => $r->puoAccedere())->toggleable(),
-                Tables\Columns\IconColumn::make('contrassegno_abilitato')->label('Contrassegno')->boolean()->toggleable(),
+                Tables\Columns\IconColumn::make('contrassegno_abilitato')->label('Contrassegno')->boolean()->toggleable()
+                    ->state(fn (Cliente $record) => ! $record->isEstero() && $record->contrassegno_abilitato),
                 Tables\Columns\TextColumn::make('sincronizzato_erp_at')->label('Sync ERP')->dateTime('d/m/Y H:i')->toggleable(),
             ])
             ->filters([
@@ -210,7 +212,7 @@ class ClienteResource extends Resource
 
     /**
      * Cliente con sede fuori dall'Italia: prima di abilitarlo si sceglie l'IVA dei suoi ordini sul portale
-     * (spedizione da concordare e pagamento con bonifico sono automatici). Per i clienti italiani nessun campo.
+     * (tariffa estera e pagamento con carta sono automatici). Per i clienti italiani nessun campo.
      *
      * @return array<int, Forms\Components\Component>
      */

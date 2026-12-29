@@ -27,7 +27,6 @@ class DatabaseSeeder extends Seeder
         // --- Config business (default osservati nell'originale) ---
         AppConfig::put('vat', 22);
         AppConfig::put('spese_spedizione', 15);
-        AppConfig::put('importo_minimo_ordine', 0);
         AppConfig::put('giorni_evasione_programmati', 30);
         AppConfig::put('metodi_pagamento', ['stripe', 'bonifico', 'contrassegno']);
 

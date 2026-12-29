@@ -34,7 +34,8 @@ let timer
 onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
 onUnmounted(() => clearInterval(timer))
 const expired = computed(() => pending.value?.stato === 'annullato' ||
-  !pending.value?.pagamento_scade_at || Date.parse(pending.value.pagamento_scade_at) <= now.value)
+  (pending.value?.programmato ? !pending.value.pagamento_richiesto_at :
+    !pending.value?.pagamento_scade_at || Date.parse(pending.value.pagamento_scade_at) <= now.value))
 
 // carrello diviso in pronto consegna e programmato: sono due ordini distinti
 const gruppi = computed(() =>
@@ -47,27 +48,27 @@ const partenzeProgrammato = computed(() => [
   ...new Set(cart.righeProgrammate.value.map((i) => i.partenza).filter(Boolean)),
 ])
 
-// il contrassegno si offre al cliente solo se il backoffice glielo ha abilitato (l'API lo verifica comunque);
-// un cliente con sede fuori dall'Italia non paga con la carta (spedizione da concordare): bonifico
-const metodi = computed(() =>
+const metodi = computed(() => cart.estero.value ? ['stripe'] :
   (config.metodi_pagamento ?? ['bonifico', 'contrassegno', 'stripe']).filter(
     (m) =>
       (m !== 'contrassegno' || !isCliente.value || selected.value?.contrassegno_abilitato) &&
-      (m !== 'stripe' || (!cart.estero.value && cart.righePronto.value.length > 0)),
+      (m !== 'stripe' || cart.righePronto.value.length > 0),
   ),
 )
 // se cambiando cliente il metodo scelto non è più disponibile, si riparte da "Seleziona…"
 watch(metodi, (list) => {
-  if (metodo.value && !list.includes(metodo.value)) metodo.value = ''
-})
+  if (cart.estero.value) metodo.value = 'stripe'
+  else if (metodo.value && !list.includes(metodo.value)) metodo.value = ''
+}, { immediate: true })
 
 const canSubmit = computed(
-  () => selected.value && cart.state.items.length && metodo.value && !cart.belowMinimum.value,
+  () => selected.value && cart.state.items.length && metodo.value,
 )
 
 // "IVA incl." solo se l'IVA c'è (aliquota 0%: reverse charge / esportazione)
 const conIva = computed(() => cart.vatRate.value > 0)
-const shippingDaConcordare = computed(() => !cart.righePronto.value.length || cart.estero.value)
+const shippingDaConcordare = computed(() => !cart.righePronto.value.length && !cart.estero.value)
+const pagaSubito = computed(() => metodo.value === 'stripe' && cart.righePronto.value.length > 0)
 
 async function conferma() {
   if (submitting.value || !canSubmit.value) return
@@ -87,7 +88,7 @@ async function conferma() {
 
     // L'API ha già creato gli ordini, anche se Stripe deve ancora aprirsi.
     if (cart.state.draftId === payload.invio_id) cart.clear(true)
-    if (primo.metodo_pagamento === 'stripe' && !primo.pagato) {
+    if (primo.metodo_pagamento === 'stripe' && !primo.programmato && !primo.pagato) {
       pending.value = primo
       scheduledNumber.value = ordini.find((o) => o.programmato)?.numero
       submitting.value = false
@@ -154,7 +155,7 @@ onMounted(async () => {
       if (pronto.metodo_pagamento === 'stripe') {
         if (pronto.pagato && pronto.stato !== 'annullato') {
           success.value = [pronto]
-          if (scheduledNumber.value) success.value.push({ numero: scheduledNumber.value, programmato: true })
+          if (data.programmato) success.value.push(data.programmato)
         } else {
           pending.value = pronto
         }
@@ -186,7 +187,7 @@ onMounted(async () => {
     <div v-if="pending" class="card space-y-4 p-6 text-center">
       <h2 class="text-xl font-bold">{{ $t(expired ? 'cart.expired' : 'cart.awaitingPayment') }}</h2>
       <p class="font-semibold">{{ pending.numero }} · {{ money(pending.totale) }}</p>
-      <p v-if="!expired" class="text-sm text-zinc-600">
+      <p v-if="!expired && !pending.programmato" class="text-sm text-zinc-600">
         {{ $t('cart.payUntil', { time: new Date(pending.pagamento_scade_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) }}
       </p>
       <p v-if="scheduledNumber" class="rounded-lg bg-zinc-100 p-3 text-sm">
@@ -195,7 +196,7 @@ onMounted(async () => {
       <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
       <div class="flex flex-wrap justify-center gap-3">
         <button v-if="!expired" class="btn-primary" :disabled="submitting" @click="riprendi">
-          {{ submitting ? $t('common.loading') : $t('cart.resumePayment') }}
+          {{ submitting ? $t('common.loading') : $t(pending.programmato ? 'cart.payByCard' : 'cart.resumePayment') }}
         </button>
         <RouterLink to="/dashboard" class="btn-ghost">{{ $t('cart.goDashboard') }}</RouterLink>
       </div>
@@ -204,14 +205,15 @@ onMounted(async () => {
       <h2 class="text-xl font-bold">{{ success.length > 1 ? $t('cart.sentMany') : $t('cart.sentOne') }}</h2>
       <div v-for="o in success" :key="o.id" class="mt-3">
         <p class="font-semibold">{{ o.numero }}{{ o.programmato ? ` · ${$t('cart.scheduledTag')}` : '' }}</p>
-        <p v-if="o.programmato" class="text-sm text-zinc-500">{{ $t('cart.scheduledNote') }}</p>
+        <p v-if="o.programmato && o.metodo_pagamento !== 'stripe'" class="text-sm text-zinc-500">{{ $t('cart.scheduledNote') }}</p>
         <template v-else>
           <p class="text-sm text-zinc-500">
             {{ o.iva_perc > 0
               ? $t('cart.totalVatIncl', { amount: money(o.totale) })
               : $t('cart.totalVatExcl', { amount: money(o.totale) }) }}
           </p>
-          <p v-if="selected?.estero" class="text-sm text-zinc-500">{{ $t('cart.foreignNote') }}</p>
+          <p v-if="o.programmato && !o.pagato" class="text-sm text-zinc-500">{{ $t('cart.foreignNote') }}</p>
+          <p v-if="o.pagato" class="text-sm text-zinc-500">{{ $t('cart.paid') }}</p>
         </template>
       </div>
       <div class="mt-6 flex justify-center gap-3">
@@ -276,7 +278,8 @@ onMounted(async () => {
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
               <label class="label">{{ $t('cart.paymentMethod') }}</label>
-              <select v-model="metodo" class="field">
+              <p v-if="cart.estero.value" class="field">{{ paymentLabel('stripe') }}</p>
+              <select v-else v-model="metodo" class="field">
                 <option value="">{{ $t('cart.select') }}</option>
                 <option v-for="m in metodi" :key="m" :value="m">{{ paymentLabel(m) }}</option>
               </select>
@@ -298,13 +301,20 @@ onMounted(async () => {
 
         <div class="card space-y-2 p-4 text-sm">
           <div class="flex justify-between"><span>{{ $t('cart.subtotal') }}</span><span>{{ money(cart.subtotal.value) }}</span></div>
-          <div class="flex justify-between">
+          <div v-if="cart.estero.value && cart.misto.value" class="space-y-2">
+            <div class="flex justify-between"><span>{{ $t('cart.shipping') }} · {{ $t('cart.groupReady') }}</span><span>{{ money(cart.shippingPronto.value) }}</span></div>
+            <div class="flex justify-between"><span>{{ $t('cart.shipping') }} · {{ $t('cart.groupScheduled') }}</span><span>{{ money(cart.shippingProgrammato.value) }}</span></div>
+          </div>
+          <div v-else class="flex justify-between">
             <span>{{ $t('cart.shipping') }}{{ cart.misto.value ? $t('cart.readyOrder') : '' }}</span>
             <span v-if="shippingDaConcordare">{{ $t('cart.toBeAgreed') }}</span>
             <span v-else>{{ money(cart.shipping.value) }}</span>
           </div>
           <p class="-mt-1 text-xs text-zinc-400">
-            <template v-if="cart.estero.value">{{ $t('cart.foreignRule') }}</template>
+            <template v-if="cart.estero.value">
+              {{ $t('cart.foreignRule', { fixed: money(cart.tariffa.value.fixed), threshold: money(cart.tariffa.value.threshold), perc: cart.tariffa.value.perc }) }}
+              <template v-if="cart.programmato.value">{{ $t('cart.foreignNote') }}</template>
+            </template>
             <template v-else>
               <template v-if="cart.righePronto.value.length">
                 {{
@@ -327,9 +337,10 @@ onMounted(async () => {
           <div class="flex justify-between border-t border-zinc-100 pt-2 text-base font-bold">
             <span>{{ conIva ? $t('cart.totalVat') : $t('cart.totalNoVat') }}</span><span>{{ money(cart.total.value) }}</span>
           </div>
-          <p v-if="cart.belowMinimum.value" class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-            {{ $t('cart.belowMinimum', { amount: money(config.importo_minimo_ordine) }) }}
-          </p>
+          <template v-if="cart.estero.value && cart.programmato.value">
+            <div class="flex justify-between font-semibold"><span>{{ $t('cart.payNow') }}</span><span>{{ money(cart.totalPronto.value) }}</span></div>
+            <div class="flex justify-between"><span>{{ $t('cart.payLater') }}</span><span>{{ money(cart.totalProgrammato.value) }}</span></div>
+          </template>
         </div>
 
         <p v-if="Object.keys(stockErrors).length" role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -337,9 +348,9 @@ onMounted(async () => {
         </p>
         <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
 
-        <p v-if="metodo === 'stripe'" class="text-sm text-zinc-600">{{ $t('cart.reserveNotice') }}</p>
+        <p v-if="pagaSubito" class="text-sm text-zinc-600">{{ $t('cart.reserveNotice') }}</p>
         <button class="btn-primary w-full" :disabled="!canSubmit || submitting" @click="conferma">
-          {{ submitting ? $t('common.sending') : metodo === 'stripe' ? $t('cart.payAndConfirm') : $t('cart.confirm') }}
+          {{ submitting ? $t('common.sending') : pagaSubito ? $t('cart.payAndConfirm') : $t('cart.confirm') }}
         </button>
       </template>
     </template>

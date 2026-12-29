@@ -2,7 +2,6 @@
 import { ref, onMounted, computed } from 'vue'
 import { api, errorMessage } from '@/lib/api'
 import { useAuth } from '@/stores/auth'
-import { useConfig } from '@/stores/config'
 import { useCustomer } from '@/stores/customer'
 import { money, date, listinoLabel } from '@/lib/format'
 import { te } from '@/i18n'
@@ -10,7 +9,6 @@ import Spinner from '@/components/Spinner.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const { state: auth, isCliente } = useAuth()
-const { config } = useConfig()
 const { state: customerState, load: loadCustomers } = useCustomer()
 
 const loading = ref(true)
@@ -88,7 +86,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-3">
+    <div class="grid gap-4 sm:grid-cols-2">
       <div class="card p-5">
         <p class="text-sm text-zinc-500">{{ $t('dashboard.monthlyOrders') }}</p>
         <p class="mt-1 text-3xl font-bold">{{ monthlyOrders }}</p>
@@ -103,10 +101,6 @@ onMounted(async () => {
         <p class="text-sm text-zinc-500">{{ $t('dashboard.yourPriceList') }}</p>
         <p class="mt-1 text-3xl font-bold">{{ listinoLabel(auth.user?.listino_default) }}</p>
         <RouterLink to="/catalog" class="btn-link">{{ $t('dashboard.goCatalog') }}</RouterLink>
-      </div>
-      <div class="card p-5">
-        <p class="text-xs uppercase tracking-wide text-zinc-400">{{ $t('dashboard.minOrder') }}</p>
-        <p class="mt-1 text-3xl font-bold">{{ money(config.importo_minimo_ordine) }}</p>
       </div>
     </div>
 
@@ -146,10 +140,11 @@ onMounted(async () => {
               <td class="p-3">{{ o.cliente_nome || o.cliente?.ragione_sociale || '—' }}</td>
               <td class="p-3">
                 <RouterLink
-                  v-if="o.metodo_pagamento === 'stripe' && !o.pagato_at && o.stato === 'ricevuto' && o.pagamento_scade_at"
+                  v-if="o.metodo_pagamento === 'stripe' && !o.pagato_at && o.stato !== 'annullato' && (o.pagamento_richiesto_at || (o.stato === 'ricevuto' && o.pagamento_scade_at))"
                   class="btn-link"
                   :to="{ name: 'cart', query: { stripe: 'resume', order: o.id } }"
-                >{{ $t('cart.resumePayment') }}</RouterLink>
+                >{{ $t(o.programmato ? 'cart.payByCard' : 'cart.resumePayment') }}</RouterLink>
+                <span v-else-if="o.programmato && o.metodo_pagamento === 'stripe' && !o.pagato_at && o.stato !== 'annullato'" class="text-xs">{{ $t('cart.payLater') }}</span>
                 <span v-else class="rounded-full bg-dark-glass px-2 py-0.5 text-xs font-medium capitalize">
                   {{ hasStatus(o.stato) ? $t(statusKey(o.stato)) : (o.stato || '').replaceAll('_', ' ') }}
                 </span>

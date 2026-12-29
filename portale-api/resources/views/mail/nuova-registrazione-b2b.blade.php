@@ -4,7 +4,7 @@
 Un nuovo cliente si è registrato dal portale e non può accedere finché non viene approvato.
 
 @if ($cliente->isEstero())
-**Cliente fuori dall'Italia ({{ strtoupper($cliente->nazione) }}):** prima di approvarlo imposta l'IVA da applicare ai suoi ordini sul portale. La spedizione resta da concordare e paga con bonifico.
+**Cliente fuori dall'Italia ({{ strtoupper($cliente->nazione) }}):** prima di approvarlo imposta l'IVA da applicare ai suoi ordini sul portale. Si applica la tariffa estera. Pagamento solo con carta, subito per il pronto e alla disponibilità per il programmato.
 @endif
 
 @component('mail::table')

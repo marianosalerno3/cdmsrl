@@ -317,6 +317,7 @@ class ClienteB2BAccessTest extends TestCase
 
     public function test_regole_commerciali_modificate_dal_pannello_arrivano_al_portale(): void
     {
+        AppConfig::put('importo_minimo_ordine', 250);
         $admin = User::create(['name' => 'Admin', 'email' => 'admin@example.test', 'password' => 'password-admin', 'is_active' => true]);
 
         Filament::setCurrentPanel(Filament::getPanel('access'));
@@ -324,11 +325,13 @@ class ClienteB2BAccessTest extends TestCase
         Livewire::actingAs($admin)->test(ConfigurazioniSistema::class)
             ->fillForm([
                 'vat' => 10,
-                'importo_minimo_ordine' => 250,
                 'giorni_evasione_programmati' => 45,
                 'spedizione_pronto_fissa' => 12,
                 'spedizione_pronto_soglia' => 400,
                 'spedizione_pronto_perc' => 3,
+                'spedizione_estero_fissa' => 23,
+                'spedizione_estero_soglia' => 320,
+                'spedizione_estero_perc' => 4,
                 'metodi_pagamento' => ['bonifico', 'stripe'],
             ])
             ->call('salva')
@@ -338,11 +341,14 @@ class ClienteB2BAccessTest extends TestCase
         $this->actingAs($cliente, 'sanctum')->getJson('/api/app-config')
             ->assertOk()
             ->assertJsonPath('vat', 10)
-            ->assertJsonPath('importo_minimo_ordine', 250)
+            ->assertJsonPath('importo_minimo_ordine', 0)
             ->assertJsonPath('giorni_evasione_programmati', 45)
             ->assertJsonPath('spedizione_pronto_fissa', 12)
             ->assertJsonPath('spedizione_pronto_soglia', 400)
             ->assertJsonPath('spedizione_pronto_perc', 3)
+            ->assertJsonPath('spedizione_estero_fissa', 23)
+            ->assertJsonPath('spedizione_estero_soglia', 320)
+            ->assertJsonPath('spedizione_estero_perc', 4)
             ->assertJsonPath('metodi_pagamento', ['bonifico', 'stripe']);
     }
 

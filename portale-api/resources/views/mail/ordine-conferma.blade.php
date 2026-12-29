@@ -9,10 +9,14 @@
 | | |
 |---|---:|
 | {{ __('Subtotale') }} | {{ \App\Support\Formato::eur($ordine->subtotale) }} |
-| {{ __('Spese spedizione') }} | {{ $ordine->programmato || $ordine->cliente?->isEstero() ? __('da definire') : \App\Support\Formato::eur($ordine->spese_spedizione) }} |
+| {{ __('Spese spedizione') }} | {{ $ordine->spedizioneDaDefinire() ? __('da definire') : \App\Support\Formato::eur($ordine->spese_spedizione) }} |
 | {{ __('IVA') }} ({{ number_format($ordine->iva_perc, 0) }}%) | {{ \App\Support\Formato::eur($ordine->iva_importo) }} |
 | **{{ __('Totale') }}** | **{{ \App\Support\Formato::eur($ordine->totale) }}** |
 @endcomponent
+
+@if ($ordine->puoRichiederePagamento())
+{{ __('Pagherai con carta quando l’ordine programmato sarà disponibile. Riceverai un’email con il link al portale.') }}
+@endif
 
 {{ __('Il dettaglio completo è nel PDF allegato.') }}
 

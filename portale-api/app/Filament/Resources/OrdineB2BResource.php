@@ -9,6 +9,7 @@ use App\Filament\Resources\OrdineB2BResource\Pages;
 use App\Filament\Resources\OrdineB2BResource\RelationManagers\RigheRelationManager;
 use App\Mail\OrdineConfermaMail;
 use App\Models\OrdineB2B;
+use App\Services\ConfermaOrdineCliente;
 use App\Services\ImpegniPronto;
 use App\Services\OrderDocumentService;
 use Filament\Forms;
@@ -46,6 +47,8 @@ class OrdineB2BResource extends Resource
             Forms\Components\Section::make('Informazioni Ordine')->columns(4)->schema([
                 Forms\Components\TextInput::make('numero')->disabled(),
                 Forms\Components\Select::make('stato')->options(OrderStatus::class)->required()
+                    ->disableOptionWhen(fn ($value, OrdineB2B $record) => self::spedizioneBloccata($record, $value))
+                    ->in(fn (Forms\Components\Select $component) => array_keys($component->getEnabledOptions()))
                     ->disabled(fn (OrdineB2B $record) => $record->attendeCarta() || ($record->stato === OrderStatus::Annullato && $record->righe()->where('impegno', Impegno::Liberato)->exists())),
                 Forms\Components\DatePicker::make('data_ordine')->required()->displayFormat('d/m/Y'),
                 Forms\Components\TextInput::make('totale')->numeric()->prefix('€')->disabled(),
@@ -100,8 +103,10 @@ class OrdineB2BResource extends Resource
                 Tables\Columns\IconColumn::make('email_conferma_inviata_at')->label('Email Inviata')
                     ->boolean()->state(fn (OrdineB2B $r) => $r->email_conferma_inviata_at !== null),
                 Tables\Columns\TextColumn::make('stato')->badge(),
-                Tables\Columns\TextColumn::make('impegno_magazzino')->label('Impegno pronto')
+                Tables\Columns\TextColumn::make('impegno_magazzino')->label('Impegno / pagamento')
                     ->state(fn (OrdineB2B $record) => match (true) {
+                        $record->puoRichiederePagamento() => 'Programmato · carta alla disponibilità',
+                        $record->programmato && $record->attendeCarta() => 'Pagamento richiesto',
                         $record->attendeCarta() => 'In attesa di pagamento',
                         (bool) $record->impegno_locale => Impegno::Locale->getLabel(),
                         (bool) $record->attesa_import => Impegno::InAttesa->getLabel(),
@@ -122,6 +127,9 @@ class OrdineB2BResource extends Resource
             ])
             ->defaultSort('data_ordine', 'desc')
             ->filters([
+                Tables\Filters\Filter::make('programmati_da_incassare')->label('Programmati con carta da incassare')
+                    ->query(fn ($query) => $query->where('programmato', true)->where('metodo_pagamento', PaymentMethod::Stripe)
+                        ->whereNull('pagato_at')->where('stato', '!=', OrderStatus::Annullato)),
                 Tables\Filters\Filter::make('da_registrare')->label('Da registrare su WinMino')
                     ->query(fn ($query) => $query->whereHas('righe', fn ($q) => $q->where('impegno', Impegno::Locale))
                         ->where(fn ($q) => $q->where('metodo_pagamento', '!=', PaymentMethod::Stripe)->orWhereNotNull('pagato_at'))),
@@ -143,6 +151,17 @@ class OrdineB2BResource extends Resource
                 Tables\Actions\ViewAction::make()->label('Visualizza'),
                 Tables\Actions\EditAction::make()->label('Modifica'),
 
+                Tables\Actions\Action::make('richiedi_pagamento')
+                    ->label('Richiedi pagamento')->icon('heroicon-o-credit-card')
+                    ->visible(fn (OrdineB2B $record) => $record->puoRichiederePagamento())
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (OrdineB2B $record) => 'Conferma che la merce è disponibile. Il cliente riceverà il link al portale per pagare € '
+                        .number_format((float) $record->totale, 2, ',', '.').' all’indirizzo '.$record->cliente_email.'.')
+                    ->action(function (OrdineB2B $record) {
+                        app(ConfermaOrdineCliente::class)->richiediPagamento($record);
+                        Notification::make()->success()->title('Pagamento abilitato ed email in coda')->send();
+                    }),
+
                 Tables\Actions\Action::make('registra_impegno')
                     ->label('Già registrato su WinMino')->icon('heroicon-o-clipboard-document-check')
                     ->visible(fn (OrdineB2B $record) => $record->impegno_locale && ! $record->attendeCarta())
@@ -162,7 +181,9 @@ class OrdineB2BResource extends Resource
                     ->hidden(fn (OrdineB2B $record) => $record->attendeCarta() || ($record->stato === OrderStatus::Annullato && $record->righe()->where('impegno', Impegno::Liberato)->exists()))
                     ->label('Cambia Stato')->icon('heroicon-o-arrow-path')
                     ->form([
-                        Forms\Components\Select::make('stato')->options(OrderStatus::class)->required(),
+                        Forms\Components\Select::make('stato')->options(OrderStatus::class)->required()
+                            ->disableOptionWhen(fn ($value, OrdineB2B $record) => self::spedizioneBloccata($record, $value))
+                            ->in(fn (Forms\Components\Select $component) => array_keys($component->getEnabledOptions())),
                     ])
                     ->fillForm(fn (OrdineB2B $r) => ['stato' => $r->stato?->value])
                     ->action(function (OrdineB2B $r, array $data) {
@@ -200,6 +221,12 @@ class OrdineB2BResource extends Resource
                             ->each->update(['stato' => OrderStatus::InLavorazione])),
                 ]),
             ]);
+    }
+
+    private static function spedizioneBloccata(OrdineB2B $record, string $value): bool
+    {
+        return $record->cartaAllaDisponibilita() && ! $record->isPagato()
+            && in_array($value, [OrderStatus::Spedito->value, OrderStatus::Consegnato->value], true);
     }
 
     public static function getRelations(): array

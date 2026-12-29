@@ -9,7 +9,6 @@ return [
     'business' => [
         'vat_rate' => (float) env('BIZ_VAT_RATE', 22),
         'shipping_cost' => (float) env('BIZ_SHIPPING_COST', 15),
-        'min_order_amount' => (float) env('BIZ_MIN_ORDER_AMOUNT', 0),
         'scheduled_order_days' => (int) env('BIZ_SCHEDULED_ORDER_DAYS', 30),
     ],
 

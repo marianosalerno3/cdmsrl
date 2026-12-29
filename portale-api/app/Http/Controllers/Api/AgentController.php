@@ -44,6 +44,7 @@ class AgentController extends Controller
             ->with('cliente')
             ->when($request->string('season')->toString(), fn ($q, $s) => $q
                 ->whereHas('righe.variante.prodotto.stagione', fn ($q) => $q->where('codice', $s)))
+            ->orderByRaw("CASE WHEN pagamento_richiesto_at IS NOT NULL AND pagato_at IS NULL AND stato <> 'annullato' THEN 0 ELSE 1 END")
             ->latest('data_ordine')
             ->latest('created_at')
             ->paginate(20)
@@ -59,9 +60,9 @@ class AgentController extends Controller
             'denominazione' => $c->denominazione,
             'partita_iva' => $c->partita_iva,
             'listino' => $c->listinoEffettivo()->value,
-            'contrassegno_abilitato' => $c->contrassegno_abilitato,
+            'contrassegno_abilitato' => ! $c->isEstero() && $c->contrassegno_abilitato,
             'indirizzo' => $c->indirizzoCompleto(),
-            // cliente fuori dall'Italia: spedizione da concordare, niente carta a carrello, IVA decisa dal backoffice
+            // La sede del cliente determina il pagamento e la spedizione, il backoffice assegna l'IVA.
             'nazione' => strtoupper((string) ($c->nazione ?: 'IT')),
             'estero' => $c->isEstero(),
             'iva_perc' => $c->iva_perc,   // null = aliquota standard

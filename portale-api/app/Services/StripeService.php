@@ -60,7 +60,7 @@ class StripeService
             'metadata' => ['ordine_id' => $ordine->id, 'numero' => $ordine->numero],
             'success_url' => "{$spa}/cart?stripe=success&order={$ordine->id}&session_id={CHECKOUT_SESSION_ID}",
             'cancel_url' => "{$spa}/cart?stripe=cancel&order={$ordine->id}",
-        ], ['idempotency_key' => 'b2b-checkout-'.$ordine->id]);
+        ], ['idempotency_key' => 'b2b-checkout-'.$ordine->id.($ordine->stripe_session_id ? '-'.hash('sha256', $ordine->stripe_session_id) : '')]);
     }
 
     /** Il lock serializza le richieste simultanee, la chiave Stripe copre un timeout della creazione. */
@@ -68,10 +68,14 @@ class StripeService
     {
         $session = DB::transaction(function () use ($ordine) {
             $ordine = OrdineB2B::lockForUpdate()->findOrFail($ordine->id);
-            abort_unless($ordine->attendeCarta() && $ordine->stato === OrderStatus::Ricevuto
-                && $ordine->pagamento_scade_at?->isFuture(), 409, __('Questo ordine non è più pagabile.'));
+            abort_unless($ordine->pagabileConCarta(), 409, __('Questo ordine non è più pagabile.'));
             if ($ordine->stripe_session_id) {
-                return $this->client()->checkout->sessions->retrieve($ordine->stripe_session_id);
+                $precedente = $this->client()->checkout->sessions->retrieve($ordine->stripe_session_id);
+                $this->verifica($ordine, $precedente);
+                // La scadenza della sessione Stripe non annulla un programmato. Rinnova solo se non incassato.
+                if (! $ordine->programmato || $precedente->status !== 'expired' || $precedente->payment_status !== 'unpaid') {
+                    return $precedente;
+                }
             }
 
             $session = $this->createCheckoutSession($ordine);
@@ -87,7 +91,7 @@ class StripeService
             $this->applica($ordine, $session);
             abort(409, __('Questo ordine non è più pagabile.'));
         }
-        abort_unless($ordine->attendeCarta() && $ordine->pagamento_scade_at->isFuture() && filled($session->url),
+        abort_unless($ordine->pagabileConCarta() && filled($session->url),
             409, __('Questo ordine non è più pagabile.'));
 
         return ['url' => $session->url, 'session_id' => $session->id];
@@ -95,7 +99,7 @@ class StripeService
 
     private function verifica(OrdineB2B $ordine, Session $session): void
     {
-        abort_unless($ordine->metodo_pagamento === PaymentMethod::Stripe && ! $ordine->programmato
+        abort_unless($ordine->metodo_pagamento === PaymentMethod::Stripe && (! $ordine->programmato || $ordine->pagamento_richiesto_at)
             && filled($ordine->stripe_session_id) && $session->id === $ordine->stripe_session_id
             && $session->mode === 'payment' && $session->client_reference_id === $ordine->id
             && ($session->metadata->ordine_id ?? null) === $ordine->id
@@ -151,7 +155,7 @@ class StripeService
 
     private function annullaScaduto(OrdineB2B $ordine): void
     {
-        if ($ordine->attendeCarta() && $ordine->stato === OrderStatus::Ricevuto
+        if (! $ordine->programmato && $ordine->attendeCarta() && $ordine->stato === OrderStatus::Ricevuto
             && $ordine->pagamento_scade_at && ! $ordine->impegno_registrato_at) {
             $ordine->update(['stato' => OrderStatus::Annullato]);
         }

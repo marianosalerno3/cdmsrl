@@ -50,6 +50,7 @@ class OrdineB2B extends Model
             'data_ordine' => 'date',
             'pagato_at' => 'datetime',
             'pagamento_scade_at' => 'datetime',
+            'pagamento_richiesto_at' => 'datetime',
             'rimborsato_importo' => 'decimal:2',
             'rimborsato_at' => 'datetime',
             'email_conferma_inviata_at' => 'datetime',
@@ -107,10 +108,35 @@ class OrdineB2B extends Model
         return $this->pagato_at !== null;
     }
 
+    public function cartaAllaDisponibilita(): bool
+    {
+        return $this->programmato && $this->metodo_pagamento === PaymentMethod::Stripe;
+    }
+
+    public function spedizioneDaDefinire(): bool
+    {
+        // Conserva l'indicazione per gli ordini esteri storici a bonifico.
+        return $this->metodo_pagamento !== PaymentMethod::Stripe
+            && ($this->programmato || ((float) $this->spese_spedizione === 0.0 && $this->cliente?->isEstero()));
+    }
+
+    public function puoRichiederePagamento(): bool
+    {
+        return $this->cartaAllaDisponibilita() && ! $this->pagamento_richiesto_at && ! $this->isPagato()
+            && in_array($this->stato, [OrderStatus::Ricevuto, OrderStatus::ConfermatoCliente, OrderStatus::InLavorazione], true);
+    }
+
     public function attendeCarta(): bool
     {
         return $this->metodo_pagamento === PaymentMethod::Stripe && ! $this->isPagato()
-            && $this->stato !== OrderStatus::Annullato && ! $this->programmato;
+            && $this->stato !== OrderStatus::Annullato && (! $this->programmato || $this->pagamento_richiesto_at);
+    }
+
+    public function pagabileConCarta(): bool
+    {
+        return $this->attendeCarta() && ($this->programmato
+            ? in_array($this->stato, [OrderStatus::Ricevuto, OrderStatus::ConfermatoCliente, OrderStatus::InLavorazione], true)
+            : $this->stato === OrderStatus::Ricevuto && $this->pagamento_scade_at?->isFuture());
     }
 
     public function isRimborsato(): bool
