@@ -100,7 +100,7 @@ export function useCart() {
     return {
       fixed: Number(config[key + 'fissa'] ?? (estero.value ? 20 : 10)),
       threshold: Number(config[key + 'soglia'] ?? 300),
-      perc: Number(config[key + 'perc'] ?? 3),
+      perc: Number(config[key + 'perc'] ?? (estero.value ? 5 : 3)),
     }
   })
   function costoSpedizione(merce) {

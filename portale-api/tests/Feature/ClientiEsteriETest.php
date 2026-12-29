@@ -190,7 +190,7 @@ class ClientiEsteriETest extends TestCase
     {
         Mail::fake();
         $this->actingAs($this->clienteEstero(['iva_perc' => 22]), 'sanctum');
-        foreach ([[1, 20], [299.99, 20], [300, 20], [500, 20], [700.5, 22], [1000, 30]] as [$prezzo, $spese]) {
+        foreach ([[1, 20], [299.99, 20], [300, 20], [400, 20], [401, 21], [500, 25], [700.5, 36], [1000, 50]] as [$prezzo, $spese]) {
             $v = $this->variante($prezzo);
             $this->postJson('/api/orders', [
                 'metodo_pagamento' => 'stripe', 'righe' => [['variante_id' => $v->id, 'quantita' => 1]],

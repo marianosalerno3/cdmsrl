@@ -48,4 +48,16 @@ class SpeseSpedizioneTest extends TestCase
         $this->assertSame(27.0, app(PriceService::class)->shippingFor(525.0, false)); // 26,25 → 27
         $this->assertSame(0.0, app(PriceService::class)->shippingFor(525.0, true));
     }
+
+    public function test_tariffa_estera_sul_totale_di_ciascun_ordine_pronto_e_programmato(): void
+    {
+        $prices = app(PriceService::class);
+        foreach ([false, true] as $programmato) {
+            $this->assertSame(20.0, $prices->shippingFor(300, $programmato, true));
+            $this->assertSame(20.0, $prices->shippingFor(400, $programmato, true));
+            $this->assertSame(25.0, $prices->shippingFor(500, $programmato, true));
+            $this->assertSame(27.0, $prices->shippingFor(525, $programmato, true));
+            $this->assertSame(50.0, $prices->shippingFor(1000, $programmato, true));
+        }
+    }
 }

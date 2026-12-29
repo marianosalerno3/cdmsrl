@@ -192,7 +192,7 @@ class CheckoutStripeTest extends TestCase
         $this->actingAs($cliente, 'sanctum');
         $this->aggiungiProgrammato();
         $pronto = $this->ordine();
-        $this->assertSame(62000, $this->session['amount_total']);
+        $this->assertSame(63000, $this->session['amount_total']); // 600 € di merce + 5% di spedizione
         $programmato = OrdineB2B::where('programmato', true)->sole();
         $this->getJson("/api/orders/$pronto->id")->assertJsonPath('programmato.totale', 220)
             ->assertJsonPath('programmato.metodo_pagamento', 'stripe');

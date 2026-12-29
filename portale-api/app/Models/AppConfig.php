@@ -50,7 +50,7 @@ class AppConfig extends Model
             'spedizione_pronto_perc' => (float) static::get('spedizione_pronto_perc', 3),
             'spedizione_estero_fissa' => (float) static::get('spedizione_estero_fissa', 20),
             'spedizione_estero_soglia' => (float) static::get('spedizione_estero_soglia', 300),
-            'spedizione_estero_perc' => (float) static::get('spedizione_estero_perc', 3),
+            'spedizione_estero_perc' => (float) static::get('spedizione_estero_perc', 5),
             'importo_minimo_ordine' => 0, // Compatibilità con le versioni precedenti del portale.
             'giorni_evasione_programmati' => (int) static::get('giorni_evasione_programmati', (int) env('BIZ_SCHEDULED_ORDER_DAYS', 30)),
             'metodi_pagamento' => static::get('metodi_pagamento', ['stripe', 'bonifico', 'contrassegno']),
