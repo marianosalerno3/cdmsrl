@@ -272,9 +272,11 @@ class WinMinoDriver implements ErpDriver
      */
     private function getList(string $function, array $params = [], ?callable $keep = null): array
     {
-        return MetaDecoder::decode(
-            $this->client->get($this->moduleGet, $function, $params, $this->prefix),
-            $keep,
-        );
+        $payload = $this->client->get($this->moduleGet, $function, $params, $this->prefix);
+        if ($function === 'GetGiacenze' && ! is_array($payload)) {
+            throw new ErpException('GetGiacenze: risposta non valida, mantengo gli impegni del portale.');
+        }
+
+        return MetaDecoder::decode($payload, $keep);
     }
 }

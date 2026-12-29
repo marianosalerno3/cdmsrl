@@ -43,7 +43,8 @@ class VarianteProdottoResource extends Resource
                 Tables\Columns\TextColumn::make('taglia.nome')->label('Taglia'),
                 Tables\Columns\TextColumn::make('colore.nome')->label('Colore')->searchable(),
                 Tables\Columns\TextColumn::make('prezzo')->money('EUR')->sortable(),
-                Tables\Columns\TextColumn::make('quantita')->label('Giacenza')->sortable()
+                Tables\Columns\TextColumn::make('disponibile_winmino')->label('Netto WinMino')->placeholder('—')->toggleable(),
+                Tables\Columns\TextColumn::make('quantita')->label('Vendibile')->sortable()
                     ->badge()->color(fn ($state) => $state > 0 ? 'success' : 'gray'),
                 Tables\Columns\TextColumn::make('barcode')->toggleable(isToggledHiddenByDefault: true),
             ])

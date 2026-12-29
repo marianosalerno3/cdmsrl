@@ -16,7 +16,7 @@ class VarianteProdotto extends Model
 
     protected $fillable = [
         'prodotto_id', 'taglia_id', 'colore_id', 'sku', 'prezzo', 'quantita',
-        'barcode', 'shopify_variant_id',
+        'barcode', 'shopify_variant_id', 'disponibile_winmino',
     ];
 
     protected function casts(): array
@@ -24,6 +24,7 @@ class VarianteProdotto extends Model
         return [
             'prezzo' => 'decimal:2',
             'quantita' => 'integer',
+            'disponibile_winmino' => 'integer',
         ];
     }
 

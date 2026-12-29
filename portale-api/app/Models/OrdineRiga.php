@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Impegno;
 use Illuminate\Database\Eloquent\Concerns\HasVersion7Uuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,12 +16,13 @@ class OrdineRiga extends Model
     protected $fillable = [
         'ordine_b2b_id', 'variante_prodotto_id',
         'prodotto_codice', 'prodotto_nome', 'taglia', 'colore', 'sku',
-        'quantita', 'prezzo_unitario', 'totale_riga',
+        'quantita', 'prezzo_unitario', 'totale_riga', 'impegno',
     ];
 
     protected function casts(): array
     {
         return [
+            'impegno' => Impegno::class,
             'quantita' => 'integer',
             'prezzo_unitario' => 'decimal:2',
             'totale_riga' => 'decimal:2',

@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\Impegno;
 use App\Enums\Linea;
+use App\Models\OrdineRiga;
 use App\Models\Categoria;
 use App\Models\Colore;
 use App\Models\Prodotto;
@@ -13,7 +15,9 @@ use App\Jobs\SyncProdottoEcommerce;
 use App\Models\VarianteProdotto;
 use App\Services\Channels\ChannelManager;
 use App\Services\Erp\ErpManager;
+use App\Services\ImpegniPronto;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -42,7 +46,24 @@ class SyncProdotti extends Command
 
     protected $description = 'Import prodotti/varianti/prezzi/giacenze da WinMino (solo le selezioni configurate)';
 
-    public function handle(ErpManager $erp): int
+    public function handle(ErpManager $erp, ImpegniPronto $impegni): int
+    {
+        // Anche un avvio manuale deve evitare di riscrivere dati precedenti a una riconciliazione.
+        $lock = Cache::lock('winmino:import-prodotti', 3600);
+        if (! $lock->get()) {
+            $this->warn('Import prodotti già in corso.');
+
+            return self::FAILURE;
+        }
+
+        try {
+            return $this->importa($erp, $impegni);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function importa(ErpManager $erp, ImpegniPronto $impegni): int
     {
         ini_set('memory_limit', '1G');
 
@@ -123,6 +144,8 @@ class SyncProdotti extends Command
         $bar = $this->output->createProgressBar(count($conPrezzo));
         $bar->start();
 
+        // Una conferma ricevuta durante la lettura delle giacenze vale dal giro successivo.
+        $confermate = OrdineRiga::where('impegno', Impegno::InAttesa)->pluck('id')->flip()->all();
         foreach ($conPrezzo as $a) {
             $codice = (string) $a['CODICE'];
 
@@ -130,7 +153,7 @@ class SyncProdotti extends Command
                 $varianti = $driver->getBarcodeTaglieColori($codice);
                 $giacenze = $this->giacenze($driver->getGiacenze($codice), $depositi, $depositiVisti);
 
-                DB::transaction(function () use ($a, $codice, $varianti, $giacenze, $stagioni, $gruppi, $pacchetti, $coloriWm, &$stat, &$cambiGiacenza, &$cambiAnagrafica) {
+                DB::transaction(function () use ($a, $codice, $varianti, $giacenze, $stagioni, $gruppi, $pacchetti, $coloriWm, $impegni, $confermate, &$stat, &$cambiGiacenza, &$cambiAnagrafica) {
                     $prodotto = Prodotto::updateOrCreate(['codice' => $codice], [
                         'nome' => $a['DESCRIZIONE'] ?? $codice,
                         'descrizione' => $a['DESCRIZIONEWEB'] ?? null,
@@ -158,19 +181,25 @@ class SyncProdotti extends Command
                         $stat['senza_varianti']++;
                     }
 
-                    foreach ($varianti as $v) {
+                    $perSku = collect($varianti)->keyBy(fn ($v) => (string) ($v['BARCODE'] ?? '')
+                        ?: implode('|', [$codice, $v['CODCOLORE'] ?? '', $v['TAGLIA'] ?? '']));
+                    $esistenti = VarianteProdotto::whereIn('sku', $perSku->keys()->map(fn ($sku) => (string) $sku))
+                        ->orderBy('id')->lockForUpdate()->get()->keyBy('sku');
+                    $riservati = $impegni->pezziRiservati($esistenti, $confermate);
+
+                    foreach ($perSku as $sku => $v) {
                         $codColore = (string) ($v['CODCOLORE'] ?? '');
                         $taglia = (string) ($v['TAGLIA'] ?? '');
-                        $sku = (string) ($v['BARCODE'] ?? '') ?: "{$codice}|{$codColore}|{$taglia}";
-                        $qta = $giacenze[$codColore.'|'.$taglia] ?? 0;   // assente = 0 (WinMino non restituisce l'esaurito)
-
-                        $variante = VarianteProdotto::firstOrNew(['sku' => $sku]);
+                        $variante = $esistenti->get($sku) ?? new VarianteProdotto(['sku' => (string) $sku]);
+                        $netto = $giacenze[$codColore.'|'.$taglia] ?? 0; // WinMino omette gli esauriti
+                        $qta = max(0, $netto - $riservati->get($variante->id, 0));
                         $variante->fill([
                             'prodotto_id' => $prodotto->id,
                             'colore_id' => $this->coloreId($codColore, $coloriWm),
                             'taglia_id' => $this->tagliaId($taglia),
                             'prezzo' => $a['_PREZZO'],
                             'quantita' => $qta,
+                            'disponibile_winmino' => $netto,
                             'barcode' => $v['BARCODE'] ?? null,
                         ]);
 
@@ -298,6 +327,9 @@ class SyncProdotti extends Command
     {
         $out = [];
         foreach ($rows as $r) {
+            if (! array_key_exists('ESISTENZA', $r) || ! array_key_exists('IMPEGNATA', $r)) {
+                throw new \UnexpectedValueException('GetGiacenze: mancano esistenza o quantità impegnata.');
+            }
             $dep = strtoupper((string) ($r['CODDEPOSITO'] ?? ''));
             $netto = (float) ($r['ESISTENZA'] ?? 0) - (float) ($r['IMPEGNATA'] ?? 0);
             $visti[$dep] = ($visti[$dep] ?? 0) + (int) round($netto);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Impegno;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Http\Controllers\Controller;
@@ -86,6 +87,7 @@ class OrderController extends Controller
                 $prezzo = $this->prices->forVariant($v, $listino);
                 $gruppi[$programmato ? 'programmato' : 'pronto'][] = [
                     'variante_prodotto_id' => $v->id,
+                    'impegno' => $programmato ? null : Impegno::Locale,
                     'prodotto_codice' => $v->prodotto->codice,
                     'prodotto_nome' => $v->prodotto->nome,
                     'taglia' => $v->taglia?->nome,
@@ -103,7 +105,10 @@ class OrderController extends Controller
 
             // Il programmato verrà prodotto in seguito. Solo il pronto impegna il magazzino.
             foreach ($gruppi['pronto'] as $riga) {
-                $varianti[$riga['variante_prodotto_id']]->decrement('quantita', $riga['quantita']);
+                $variante = $varianti[$riga['variante_prodotto_id']];
+                $variante->disponibile_winmino ??= $variante->quantita;
+                $variante->quantita -= $riga['quantita'];
+                $variante->save();
             }
 
             $metodoScelto = PaymentMethod::from($request->validated('metodo_pagamento'));
@@ -201,12 +206,7 @@ class OrderController extends Controller
             $ordine = OrdineB2B::lockForUpdate()->findOrFail($ordine->id);
             abort_if($ordine->isPagato(), 422, __('Ordine già pagato, non annullabile.'));
 
-            // Fa fede il tipo salvato all'acquisto, anche se la collezione è cambiata.
-            if (! $ordine->programmato) {
-                foreach ($ordine->righe()->orderBy('variante_prodotto_id')->get() as $riga) {
-                    $riga->variante?->increment('quantita', $riga->quantita);
-                }
-            }
+            // La gestione degli impegni è condivisa con il pannello e i rimborsi.
             $ordine->update(['stato' => OrderStatus::Annullato]);
             $ordine->delete();
         });

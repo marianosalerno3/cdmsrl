@@ -129,7 +129,7 @@ class StripeService
             $ordine->stato = OrderStatus::Annullato;
         }
 
-        $ordine->save();
+        $ordine->saveOrFail();
     }
 
     /**

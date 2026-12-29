@@ -38,6 +38,8 @@ class ViewOrdineB2B extends ViewRecord
             Section::make('Ordine')->columns(4)->schema([
                 TextEntry::make('numero')->weight('bold'),
                 TextEntry::make('stato')->badge(),
+                TextEntry::make('documento_impegno')->label('Documento impegno WinMino')->placeholder('—'),
+                TextEntry::make('impegno_registrato_at')->label('Registrazione confermata il')->dateTime('d/m/Y H:i')->placeholder('—'),
                 TextEntry::make('data_ordine')->date('d/m/Y H:i'),
                 TextEntry::make('metodo_pagamento')->badge(),
                 TextEntry::make('agente.nome')->label('Agente'),

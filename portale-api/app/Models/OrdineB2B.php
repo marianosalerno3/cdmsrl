@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ListinoTipo;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
+use App\Services\ImpegniPronto;
 use Illuminate\Database\Eloquent\Concerns\HasVersion7Uuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -49,6 +50,7 @@ class OrdineB2B extends Model
             'rimborsato_at' => 'datetime',
             'email_conferma_inviata_at' => 'datetime',
             'inviato_erp_at' => 'datetime',
+            'impegno_registrato_at' => 'datetime',
             'ecommerce_payload' => 'array',
             'erp_response' => 'array',
         ];
@@ -61,6 +63,13 @@ class OrdineB2B extends Model
             $ordine->data_ordine ??= now()->toDateString();
             $ordine->idesterno ??= $ordine->numero;
         });
+
+        static::updated(function (self $ordine) {
+            if ($ordine->wasChanged('stato') && $ordine->stato === OrderStatus::Annullato) {
+                app(ImpegniPronto::class)->libera($ordine);
+            }
+        });
+        static::deleted(fn (self $ordine) => app(ImpegniPronto::class)->libera($ordine));
     }
 
     public static function generaNumero(): string

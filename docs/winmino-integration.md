@@ -17,6 +17,35 @@ Il flusso principale è **read-only**: `WinMino → portale → Shopify B2C`.
   è **implementato nel driver ma non collegato** — pronto se in futuro si vuole
   automatizzare.
 
+## Impegni del pronto consegna (29/12/2026)
+
+Alla creazione di un nuovo ordine di pronto, ogni riga prenota i pezzi nel portale.
+Il programmato e gli ordini precedenti all'attivazione sono esclusi. La prenotazione
+parte anche per la carta in attesa di incasso. Non scade durante la notte o le chiusure.
+Controllare il pagamento prima della lavorazione e gestire le carte rimaste in sospeso.
+
+1. In **Ordini B2B** filtrare per **Da registrare su WinMino**.
+2. Registrare manualmente il documento in WinMino per tutte le righe e verificare
+   quantità, taglie, colori e deposito. Per un inserimento parziale attendere il completamento.
+3. Solo dopo la registrazione, nell'elenco ordini scegliere **Già registrato su WinMino**
+   e inserire il numero del documento. È una conferma manuale. Il portale non crea
+   il documento e non può verificarne il numero attraverso le giacenze aggregate.
+4. Le righe passano da **In attesa di import** a **Gestito da WinMino** alla prima
+   importazione riuscita per le rispettive varianti avviata dopo la conferma.
+   Se una variante manca dall'elenco dei barcode, la sua prenotazione resta in attesa.
+   Controllare nel dettaglio ordine le righe ancora aperte dopo un giro di import.
+
+Il dizionario prodotti distingue il netto WinMino (esistenza meno impegnata)
+dal vendibile (netto meno prenotazioni ancora locali o in attesa, minimo zero).
+Prima del primo import vale la disponibilità iniziale del portale. Shopify riceve
+il vendibile tramite la sincronizzazione delle giacenze, quando abilitata.
+Una conferma tardiva può temporaneamente sottostimare la disponibilità. Una conferma
+anticipata può rendere vendibili pezzi che il gestionale non ha ancora impegnato.
+
+Annullando un ordine ancora locale, il portale libera solo i suoi pezzi.
+Dopo la conferma del documento, gestire l'annullamento anche in WinMino.
+Le variazioni saranno recepite con l'import. Un rimborso parziale da solo non libera pezzi.
+
 ## Protocollo
 
 - **DataSnap REST** (Delphi). URL: `http://<host>:8080/datasnap/rest/<modulo>/<PREFISSO>_<Funzione>[/parametri]`

@@ -26,6 +26,7 @@ class RigheRelationManager extends RelationManager
                 Tables\Columns\TextColumn::make('taglia'),
                 Tables\Columns\TextColumn::make('colore'),
                 Tables\Columns\TextColumn::make('quantita')->label('Q.tà')->alignEnd(),
+                Tables\Columns\TextColumn::make('impegno')->label('Impegno pronto')->badge()->placeholder('—'),
                 Tables\Columns\TextColumn::make('prezzo_unitario')->money('EUR')->alignEnd(),
                 Tables\Columns\TextColumn::make('totale_riga')->money('EUR')->alignEnd()->weight('bold'),
             ])

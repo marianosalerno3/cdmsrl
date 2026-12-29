@@ -113,6 +113,8 @@ class ProgrammatoPerCollezioneTest extends TestCase
         $this->assertSame('bonifico', $ordineProgrammato->metodo_pagamento->value); // il programmato non si paga con carta a carrello
         $this->assertSame(1, $ordineProgrammato->righe()->count());
         $this->assertSame(2, $ordineProgrammato->righe()->first()->quantita);
+        $this->assertNull($ordineProgrammato->righe()->first()->impegno);
+        $this->assertSame(\App\Enums\Impegno::Locale, OrdineB2B::where('programmato', false)->first()->righe()->first()->impegno);
         $this->assertSame(10, $programmato->fresh()->quantita);
         $this->assertSame(9, $pronto->fresh()->quantita);
     }

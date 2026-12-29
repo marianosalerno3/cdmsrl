@@ -10,11 +10,13 @@ class EditOrdineB2B extends EditRecord
 {
     protected static string $resource = OrdineB2BResource::class;
 
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected function getHeaderActions(): array
     {
         return [
             Actions\ViewAction::make(),
-            Actions\DeleteAction::make(),
+            Actions\DeleteAction::make()->databaseTransaction(),
         ];
     }
 }
