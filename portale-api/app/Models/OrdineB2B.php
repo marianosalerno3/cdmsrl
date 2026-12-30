@@ -6,6 +6,7 @@ use App\Enums\ListinoTipo;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Services\ImpegniPronto;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasVersion7Uuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -101,6 +102,25 @@ class OrdineB2B extends Model
     public function scopeB2b($query)
     {
         return $query->whereNull('shopify_order_id');
+    }
+
+    /** Un ordine con più righe della stessa stagione compare una sola volta. */
+    public function scopePerStagione(Builder $query, ?string $codice): Builder
+    {
+        return $query->when(filled($codice), fn (Builder $q) => $q->whereHas(
+            'righe.variante.prodotto.stagione',
+            fn (Builder $stagioni) => $stagioni->where('codice', $codice),
+        ));
+    }
+
+    /** Il pronto con carta è una prenotazione fino all'incasso. Il programmato vale già all'invio. */
+    public function scopeOrdinato(Builder $query): Builder
+    {
+        return $query->where('stato', '!=', OrderStatus::Annullato)
+            ->where(fn (Builder $q) => $q->where('programmato', true)
+                ->orWhereNull('metodo_pagamento')
+                ->orWhere('metodo_pagamento', '!=', PaymentMethod::Stripe)
+                ->orWhereNotNull('pagato_at'));
     }
 
     public function isPagato(): bool

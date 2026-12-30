@@ -53,7 +53,7 @@ src/
 | Path | Vista |
 |---|---|
 | `/login` · `/register-b2b` | pubbliche |
-| `/dashboard` | KPI agente, ordini, filtro stagione |
+| `/dashboard` | Lordo dell’ordinato IVA inclusa, ordini paginati e filtro stagione |
 | `/catalog` | catalogo per cliente/stagione/categoria, ricerca, paginazione |
 | `/product/:id` | dettaglio + matrice taglie/colori |
 | `/cart` | riepilogo, IVA, spedizione, pagamento, conferma (+ redirect Stripe) |

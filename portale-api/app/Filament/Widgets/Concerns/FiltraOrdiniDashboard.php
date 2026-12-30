@@ -22,9 +22,6 @@ trait FiltraOrdiniDashboard
         return OrdineB2B::query()->b2b()
             ->when($da, fn (Builder $q) => $q->whereDate('data_ordine', '>=', $da))
             ->when($a, fn (Builder $q) => $q->whereDate('data_ordine', '<=', $a))
-            ->when($stagione, fn (Builder $q) => $q->whereHas(
-                'righe.variante.prodotto.stagione',
-                fn (Builder $q) => $q->where('codice', $stagione),
-            ));
+            ->perStagione($stagione);
     }
 }

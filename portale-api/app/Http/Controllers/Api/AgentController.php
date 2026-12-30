@@ -40,17 +40,18 @@ class AgentController extends Controller
         $user = $request->user();
 
         // Agente::ordini() e Cliente::ordini() hanno la stessa forma: l'utente vede solo i propri ordini.
-        $ordini = $user->ordini()
+        $base = $user->ordini()->b2b()->perStagione($request->string('season')->toString());
+        // Il riepilogo copre l'intera selezione. Lo storico mostra anche annullati e pagamenti da completare.
+        $lordo = (clone $base)->ordinato()->sum('totale');
+        $ordini = $base
             ->with('cliente')
-            ->when($request->string('season')->toString(), fn ($q, $s) => $q
-                ->whereHas('righe.variante.prodotto.stagione', fn ($q) => $q->where('codice', $s)))
             ->orderByRaw("CASE WHEN pagamento_richiesto_at IS NOT NULL AND pagato_at IS NULL AND stato <> 'annullato' THEN 0 ELSE 1 END")
             ->latest('data_ordine')
             ->latest('created_at')
             ->paginate(20)
             ->withQueryString();
 
-        return response()->json($ordini);
+        return response()->json($ordini->toArray() + ['lordo_ordinato' => round((float) $lordo, 2)]);
     }
 
     private function customerRow(Cliente $c): array

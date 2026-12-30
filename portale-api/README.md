@@ -109,9 +109,13 @@ resources/views/pdf/     template PDF ordine
 | Configurazione | Stagioni |
 | Sistema | Configurazioni (Shopify/Stripe/ERP + test + sync) |
 
-Dashboard: filtri Stagione / Data Inizio / Data Fine + widget *Statistiche
-principali* (ordini, fatturato, provvigioni, stato Shopify), *Ordini per Stato*,
-*Fatturato netto per Stagione*, *Ordini per Stagione*.
+Le dashboard mostrano il **lordo dell’ordinato B2B** con IVA e spedizione incluse.
+Il pannello filtra per stagione e date. Il portale filtra per stagione e limita
+il totale agli ordini dell’utente su tutte le pagine. Ogni ordine selezionato
+contribuisce con il suo totale originario, anche in caso di rimborso parziale.
+Sono esclusi gli ordini annullati, eliminati e il pronto con carta ancora da pagare.
+Il programmato conta dalla creazione. Il filtro stagione considera l’intero
+ordine una sola volta se almeno una riga appartiene alla stagione.
 
 ## Integrazioni
 

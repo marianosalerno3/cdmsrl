@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted } from 'vue'
 import { api, errorMessage } from '@/lib/api'
 import { useAuth } from '@/stores/auth'
 import { useCustomer } from '@/stores/customer'
@@ -9,35 +9,34 @@ import Spinner from '@/components/Spinner.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const { state: auth, isCliente } = useAuth()
-const { state: customerState, load: loadCustomers } = useCustomer()
+const { state: customers, load: loadCustomers } = useCustomer()
 
 const loading = ref(true)
 const error = ref('')
 const orders = ref([])
+const grossOrders = ref(null)
+const page = ref(1)
+const lastPage = ref(1)
 const seasons = ref([])
 const season = ref(localStorage.getItem('dash_season') || '')
 
 // asset del brand serviti da public/ — path stringa per non farli risolvere da Vite
 const heroImage = '/images/dashboard-hero.jpg'
 
-const monthlyOrders = computed(() => {
-  const now = new Date()
-  return orders.value.filter((o) => {
-    const d = new Date(o.data_ordine)
-    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
-  }).length
-})
-
 // stato dell'ordine nella lingua scelta; uno stato nuovo, non ancora tradotto, si vede com'è
 const statusKey = (s) => `status.${String(s || '')}`
 const hasStatus = (s) => te(statusKey(s))
 
-async function loadOrders() {
+async function loadOrders(requestedPage = 1) {
   loading.value = true
   error.value = ''
+  grossOrders.value = null
   try {
-    const { data } = await api.get('/agent/orders', { params: { season: season.value || undefined } })
-    orders.value = data.data ?? data ?? []
+    const { data } = await api.get('/agent/orders', { params: { season: season.value || undefined, page: requestedPage } })
+    orders.value = data.data
+    grossOrders.value = data.lordo_ordinato
+    page.value = data.current_page
+    lastPage.value = data.last_page
   } catch (e) {
     error.value = errorMessage(e)
   } finally {
@@ -51,7 +50,8 @@ function onSeason() {
 }
 
 onMounted(async () => {
-  loadCustomers()
+  // Ripristina il nome del cliente selezionato nella barra di navigazione.
+  if (customers.selectedId) loadCustomers().catch(() => {})
   try {
     const { data } = await api.get('/agent/seasons')
     seasons.value = data.data ?? data ?? []
@@ -82,37 +82,31 @@ onMounted(async () => {
         <p v-if="!isCliente" class="mt-1 text-sm text-white/70">
           {{ $t('dashboard.agentCode') }} {{ auth.user?.codice_agente }}
         </p>
-        <p v-else class="mt-1 text-sm text-white/70">{{ $t('dashboard.clientArea') }}</p>
+        <p v-else class="mt-1 text-sm text-white/70">
+          {{ $t('dashboard.clientArea') }} · {{ $t('dashboard.yourPriceList') }} {{ listinoLabel(auth.user?.listino_default) }}
+        </p>
       </div>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2">
-      <div class="card p-5">
-        <p class="text-sm text-zinc-500">{{ $t('dashboard.monthlyOrders') }}</p>
-        <p class="mt-1 text-3xl font-bold">{{ monthlyOrders }}</p>
-        <p class="text-xs text-zinc-400">{{ $t('dashboard.currentMonth') }}</p>
+    <div class="card flex flex-wrap items-center justify-between gap-4 p-5">
+      <div aria-live="polite" :aria-busy="loading">
+        <p class="text-sm font-medium text-zinc-600">{{ $t('dashboard.grossOrders') }}</p>
+        <p class="mt-1 text-3xl font-bold tabular-nums">{{ grossOrders == null ? '—' : money(grossOrders) }}</p>
+        <p class="mt-1 text-xs text-zinc-500">{{ $t('dashboard.grossIncludes') }}</p>
       </div>
-      <div v-if="!isCliente" class="card p-5">
-        <p class="text-sm text-zinc-500">{{ $t('dashboard.portfolio') }}</p>
-        <p class="mt-1 text-3xl font-bold">{{ customerState.list.length }}</p>
-        <RouterLink to="/agent/new-client" class="btn-link">{{ $t('dashboard.newClient') }}</RouterLink>
-      </div>
-      <div v-else class="card p-5">
-        <p class="text-sm text-zinc-500">{{ $t('dashboard.yourPriceList') }}</p>
-        <p class="mt-1 text-3xl font-bold">{{ listinoLabel(auth.user?.listino_default) }}</p>
-        <RouterLink to="/catalog" class="btn-link">{{ $t('dashboard.goCatalog') }}</RouterLink>
-      </div>
+      <select v-model="season" class="field !w-auto max-w-full" :disabled="loading" :aria-label="$t('dashboard.season')" @change="onSeason">
+        <option value="">{{ $t('dashboard.allSeasons') }}</option>
+        <option v-for="s in seasons" :key="s.codice" :value="s.codice">
+          {{ s.codice }}<template v-if="s.nome"> — {{ s.nome }}</template>
+        </option>
+      </select>
     </div>
 
     <div class="card">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 p-4">
         <h2 class="text-lg font-bold">{{ $t('dashboard.yourOrders') }}</h2>
-        <select v-model="season" class="field !w-auto" @change="onSeason">
-          <option value="">{{ $t('dashboard.allSeasons') }}</option>
-          <option v-for="s in seasons" :key="s.codice" :value="s.codice">
-            {{ s.codice }}<template v-if="s.nome"> — {{ s.nome }}</template>
-          </option>
-        </select>
+        <RouterLink v-if="!isCliente" to="/agent/new-client" class="btn-link">{{ $t('dashboard.newClient') }}</RouterLink>
+        <RouterLink v-else to="/catalog" class="btn-link">{{ $t('dashboard.goCatalog') }}</RouterLink>
       </div>
 
       <Spinner v-if="loading" :label="$t('dashboard.loadingOrders')" />
@@ -154,6 +148,11 @@ onMounted(async () => {
             </tr>
           </tbody>
         </table>
+      </div>
+      <div v-if="!loading && !error && lastPage > 1" class="flex items-center justify-between border-t border-zinc-100 p-4 text-sm">
+        <button class="btn-link disabled:opacity-40" :disabled="page <= 1" @click="loadOrders(page - 1)">{{ $t('dashboard.previous') }}</button>
+        <span>{{ page }} / {{ lastPage }}</span>
+        <button class="btn-link disabled:opacity-40" :disabled="page >= lastPage" @click="loadOrders(page + 1)">{{ $t('dashboard.next') }}</button>
       </div>
     </div>
   </div>
